@@ -23,6 +23,7 @@ import ai
 import audit as A
 import calls as C
 import team as T
+import importer as IM
 import outreach as O
 import security as S
 import updater as U
@@ -2082,6 +2083,7 @@ class LeadsPage(Page):
         cbe.pack(side="left", padx=8)
         cbe.bind("<<ComboboxSelected>>", lambda ev: self.fill())
         Btn(bar, text="Export CSV", command=self.export).pack(side="right")
+        Btn(bar, text="⬆  Import CSV", style="Dark.TButton", command=self.import_csv).pack(side="right", padx=6)
         self.legend = tk.Frame(self.body, bg=BG)
         self.legend.pack(fill="x", pady=(0, 8))
         act = tk.Frame(self.body, bg=BG)
@@ -2220,6 +2222,70 @@ class LeadsPage(Page):
         if not sel:
             return messagebox.showinfo("Email", "Pick one or more leads first (or click Select all).")
         self.app.contact_dialog(sel)
+
+    def import_csv(self):
+        path = filedialog.askopenfilename(title="Pick a CSV file of leads",
+                                          filetypes=[("CSV", "*.csv"), ("Text", "*.txt"), ("All", "*.*")])
+        if not path:
+            return
+        try:
+            pv = IM.preview(path)
+        except Exception as e:
+            return messagebox.showerror("Import CSV", f"Couldn't read that file: {e}")
+        if "website" not in pv["mapping"]:
+            return messagebox.showwarning("Import CSV", "No website column found. Name a column 'Website' "
+                                                        "(or URL / Domain) and try again.")
+        win = tk.Toplevel(self.app.root)
+        win.title("Import leads from CSV")
+        win.configure(bg=BG)
+        win.transient(self.app.root)
+        f = card(win, "Import leads from CSV", pad=18)
+        f.pack(fill="both", expand=True, padx=14, pady=14)
+        c = f.inner
+        tk.Label(c, text=os.path.basename(path), bg=CARD, fg=TEXT, font=F(11, "bold")).pack(anchor="w")
+        tk.Label(c, text=f"{pv['rows']} rows · {pv['with_website']} with a website", bg=CARD, fg=MUTED).pack(anchor="w")
+        names = {"website": "Website", "name": "Business name", "email": "Email", "phone": "Phone", "city": "City",
+                 "state": "State / province", "country": "Country", "category": "Category", "street": "Address",
+                 "postcode": "ZIP / postal code"}
+        tk.Label(c, text="Columns found:", bg=CARD, fg=TEXT, font=F(10, "bold")).pack(anchor="w", pady=(12, 2))
+        for k, lab in names.items():
+            col = pv["mapping"].get(k)
+            tk.Label(c, text=f"  {'✓' if col else '–'}  {lab}: " + (f"'{col}'" if col else "not in file"),
+                     bg=CARD, fg=TEXT if col else MUTED).pack(anchor="w")
+        tk.Label(c, text="For rows without a state or category, use:", bg=CARD, fg=TEXT,
+                 font=F(10, "bold")).pack(anchor="w", pady=(12, 4))
+        r = tk.Frame(c, bg=CARD)
+        r.pack(anchor="w")
+        regions = [f"{k} · {v}" for k, v in W.REGIONS.items()]
+        reg = tk.StringVar(value=next((x for x in regions if x.startswith("US-CA")), regions[0]))
+        ttk.Combobox(r, textvariable=reg, values=regions, state="readonly", width=28).pack(side="left")
+        cat_items = ["custom · Other / mixed"] + [f"{k} · {v['label']}" for k, v in self.app.cats.items()]
+        cat = tk.StringVar(value=cat_items[0])
+        ttk.Combobox(r, textvariable=cat, values=cat_items, state="readonly", width=34).pack(side="left", padx=8)
+        tk.Label(c, text="Every website is checked like your other leads: only Wix sites are kept, with their "
+                         "problems, emails and score. Emails and phones from your file are kept too.",
+                 bg=CARD, fg=MUTED, wraplength=520, justify="left").pack(anchor="w", pady=(12, 0))
+        b = tk.Frame(c, bg=CARD)
+        b.pack(fill="x", pady=(14, 0))
+
+        def go():
+            region = reg.get().split(" · ")[0]
+            category = cat.get().split(" · ")[0]
+            win.destroy()
+
+            def done(res):
+                if not res:
+                    return
+                messagebox.showinfo("Import CSV", f"{res['websites']} websites checked from {res['rows']} rows.\n"
+                                                  f"{res['wix']} are on Wix and are now in your Leads."
+                                    + (f"\n{res['emails_added']} emails from your file added." if res["emails_added"] else "")
+                                    + (f"\n{res['no_website']} rows had no website (skipped)." if res["no_website"] else "")
+                                    + (f"\n{res['duplicates']} duplicates skipped." if res["duplicates"] else ""))
+                self.refresh()
+            self.app.run_job("Importing CSV", lambda: IM.import_csv(path, self.db, self.app.cats, region, category,
+                                                                    W.DEFAULT_WORKERS), after=done)
+        Btn(b, text=f"⬆  Import {pv['with_website']} websites", style="Primary.TButton", command=go).pack(side="right")
+        Btn(b, text="Cancel", command=win.destroy).pack(side="right", padx=8)
 
     def export(self):
         rows = [self.records[i] for i in self.tree.get_children()]
