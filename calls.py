@@ -41,6 +41,9 @@ MAX_TRIES = 3
 def init(db: W.DB) -> None:
     with db.lock:
         db.conn.executescript(SCHEMA)
+        have = {r[1] for r in db.conn.execute("PRAGMA table_info(calls)")}
+        if "by_name" not in have:
+            db.conn.execute("ALTER TABLE calls ADD COLUMN by_name TEXT")
         db.conn.commit()
 
 
@@ -356,16 +359,16 @@ def followup_draft(db: W.DB, cfg, lead: dict, outcome: str) -> int | None:
 
 
 def log_call(db: W.DB, cfg, lead: dict, phone: str, outcome: str, notes: str = "",
-             callback_on: str | None = None, draft_email: bool = True) -> dict:
+             callback_on: str | None = None, draft_email: bool = True, by: str = "") -> dict:
     """Save the call and move the lead along. Returns what happened."""
     import outreach as O
     init(db)
     dom = lead["domain"]
-    db.x("INSERT INTO calls (domain, phone, outcome, notes, called_at, callback_on) VALUES (?,?,?,?,?,?)",
-         (dom, phone, outcome, notes.strip(), W.now(), callback_on))
+    db.x("INSERT INTO calls (domain, phone, outcome, notes, called_at, callback_on, by_name) VALUES (?,?,?,?,?,?,?)",
+         (dom, phone, outcome, notes.strip(), W.now(), callback_on, by or None))
     done = []
     st = (O.get_outreach(db, dom) or {}).get("status") or "new"
-    note = f"[Call {dt.date.today().isoformat()}] {OUTCOME_LABELS.get(outcome, outcome)}" + (f": {notes.strip()}" if notes.strip() else "")
+    note = f"[Call{' by ' + by if by else ''} {dt.date.today().isoformat()}] {OUTCOME_LABELS.get(outcome, outcome)}" + (f": {notes.strip()}" if notes.strip() else "")
     old = (O.get_outreach(db, dom) or {}).get("notes") or ""
     fields = {"notes": (old + "\n" + note).strip()}
     if outcome == "booked":

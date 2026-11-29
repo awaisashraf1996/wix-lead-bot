@@ -22,6 +22,7 @@ from urllib.parse import quote, quote_plus
 import ai
 import audit as A
 import calls as C
+import team as T
 import outreach as O
 import security as S
 import updater as U
@@ -851,6 +852,16 @@ class App:
         except Exception as e:
             self.toast(f"Preview failed: {e}")
 
+    def leftovers_tick_once(self):
+        """Send queued emails now (e.g. your marketer just wrote some)."""
+        try:
+            if (S.get_secret(self.cfg, "smtp_password") and "Sending emails" not in self.side_jobs
+                    and O.daily_limit(self.db, self.cfg) - O.sent_today(self.db) > 0):
+                self.run_job("Sending emails", lambda: O.send_leftovers(self.db, self.cfg),
+                             after=lambda n: n and self.toast(f"{n} emails sent", GREEN))
+        except Exception:
+            pass
+
     def leftovers_tick(self):
         """Emails you clicked Send on that didn't fit yesterday's limit go out today."""
         try:
@@ -949,6 +960,20 @@ class App:
                                              "from your website. See Outreach > Replies."))
                     if res.get("error"):
                         self.q.put(("log", "Website: " + res["error"]))
+                    if T.enabled(self.cfg):
+                        try:
+                            t = T.sync(self.db, self.cfg)["pulled"]
+                            bits = [f"{t['emails']} email{'s' if t['emails'] != 1 else ''} to send" if t["emails"] else "",
+                                    f"{t['approval']} email{'s' if t['approval'] != 1 else ''} waiting for your approval"
+                                    if t["approval"] else "",
+                                    f"{t['calls']} call{'s' if t['calls'] != 1 else ''} logged" if t["calls"] else ""]
+                            bits = [b for b in bits if b]
+                            if bits:
+                                self.q.put(("toast", "From your marketer: " + ", ".join(bits)))
+                            if t["emails"]:
+                                self.root.after(0, self.leftovers_tick_once)
+                        except Exception as e:
+                            self.q.put(("log", f"Lead portal sync: {e}"))
                 finally:
                     self._ws_busy = False
             threading.Thread(target=go, daemon=True).start()
@@ -4195,6 +4220,42 @@ class SettingsPage(Page):
         Btn(bf, text="Sync projects + offer now", command=self.sync_website).pack(side="left")
 
         # --- email content (branding)
+        tT = tk.Frame(nb, bg=BG)
+        nb.add(tT, text="  Team  ")
+        c = card(tT, "Lead portal for your marketing person", pad=18)
+        c.pack(fill="x")
+        tk.Label(c.inner, text="Your marketer works at nadevelopers.com/lead-portal/ with their own login. They see the "
+                               "shared leads, phone numbers, call scripts and the problems found on each site, and can "
+                               "log calls and write emails. They never see where leads came from, your settings or your "
+                               "email password. Their emails go out from your mailbox through this app (keep it open).",
+                 bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w")
+        self.team_on = tk.BooleanVar()
+        self.team_share = tk.StringVar(value="super_hot")
+        self.team_approve = tk.BooleanVar()
+        ttk.Checkbutton(c.inner, text="Turn on the lead portal (needs the Website connection)",
+                        variable=self.team_on).pack(anchor="w", pady=(12, 4))
+        r = tk.Frame(c.inner, bg=CARD)
+        r.pack(anchor="w", pady=2)
+        tk.Label(r, text="Share:", bg=CARD, fg=TEXT).pack(side="left")
+        ttk.Radiobutton(r, text="Super + Hot leads", value="super_hot", variable=self.team_share).pack(side="left", padx=8)
+        ttk.Radiobutton(r, text="All leads", value="all", variable=self.team_share).pack(side="left")
+        ttk.Checkbutton(c.inner, text="I approve their emails first (they wait in Outreach > To approve)",
+                        variable=self.team_approve).pack(anchor="w", pady=(4, 10))
+        b = tk.Frame(c.inner, bg=CARD)
+        b.pack(anchor="w")
+        Btn(b, text="Save", style="Primary.TButton", command=self.save_team).pack(side="left")
+        Btn(b, text="↻  Sync now", command=self.sync_team).pack(side="left", padx=6)
+        Btn(b, text="Open the portal", command=lambda: open_url(WS.settings(self.app.cfg)["url"].rstrip("/")
+                                                                + "/lead-portal/")).pack(side="left")
+        Btn(b, text="+  Add a marketer in WordPress", command=lambda: open_url(
+            WS.settings(self.app.cfg)["url"].rstrip("/") + "/wp-admin/user-new.php")).pack(side="left", padx=6)
+        self.team_state = tk.Label(c.inner, bg=CARD, fg=MUTED, justify="left", anchor="w")
+        self.team_state.pack(fill="x", pady=(10, 0))
+        tk.Label(c.inner, text="To add your marketer: click 'Add a marketer in WordPress', fill in their name and email, "
+                               "set Role to 'Lead Marketer', and click Add New User. WordPress emails them a link to set "
+                               "their password. To remove access, delete the user or change their role.",
+                 bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w", pady=(10, 0))
+
         t7 = tk.Frame(nb, bg=CARD)
         nb.add(t7, text="  Email design  ")
         f = tk.Frame(t7, bg=CARD)
@@ -4334,6 +4395,14 @@ class SettingsPage(Page):
         self.ws_state.config(text=(f"Application Password: {'saved (encrypted)' if haspw else 'not set'}"
                                    + (f"   ·   last sync {synced[:16].replace('T', ' ')}" if synced else "")),
                              fg=GREEN if haspw and ws["enabled"] else MUTED)
+        ts = T.settings(self.app.cfg)
+        self.team_on.set(bool(ts["enabled"]))
+        self.team_share.set(ts["share"])
+        self.team_approve.set(bool(ts["approve"]))
+        at = self.db.get_kv("portal_synced_at", "") if self.db else ""
+        self.team_state.config(text=("On" if T.enabled(self.app.cfg) else "Off")
+                               + (f"   ·   last sync {at[:16].replace('T', ' ')}" if at else ""),
+                               fg=GREEN if T.enabled(self.app.cfg) else MUTED)
         self.etheme.set(s.get("email_theme") or "light")
         self.load_tpl()
         self.fill_supp()
@@ -4379,6 +4448,42 @@ class SettingsPage(Page):
         if not quiet:
             self.app.toast("Saved")
         self.refresh()
+
+    def save_team(self, quiet=False):
+        if self.team_on.get() and not WS.enabled(self.app.cfg):
+            self.team_on.set(False)
+            messagebox.showinfo("Team", "Connect your website first (Settings > Website).")
+        self.app.cfg.set("team", {"enabled": bool(self.team_on.get()), "share": self.team_share.get(),
+                                  "approve": bool(self.team_approve.get())})
+        self.app.cfg.save()
+        if not quiet:
+            self.app.toast("Saved")
+        self.refresh()
+
+    def sync_team(self):
+        self.save_team(quiet=True)
+        if not T.enabled(self.app.cfg):
+            return
+
+        def work():
+            r = T.sync(self.db, self.app.cfg, full=True)
+            try:
+                m = T.team_list(self.app.cfg).get("marketers") or []
+            except Exception:
+                m = []
+            return r, m
+
+        def done(res):
+            if not res:
+                return
+            r, m = res
+            self.refresh()
+            people = ", ".join(x["name"] for x in m) or "nobody yet (add one in WordPress)"
+            messagebox.showinfo("Lead portal", f"{r['leads']['shared']} leads shared, {r['events']} updates sent.\n"
+                                               f"Marketers with access: {people}")
+            if r["pulled"]["emails"]:
+                self.app.leftovers_tick_once()
+        self.app.run_job("Syncing lead portal", work, after=done)
 
     def test_website(self):
         self.save_website(quiet=True)
