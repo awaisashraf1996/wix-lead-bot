@@ -137,45 +137,38 @@ def template_script(db: W.DB, cfg, lead: dict) -> dict:
     site = lead["domain"]
     problems = [p for p, _ in pts[:3]] or ["the homepage could do a better job of turning visitors into calls and bookings."]
     tips = [t for _, t in pts[:3]]
-    reason = ("I sent you a short email with a free review of your website" if emailed else
-              f"I was looking at {site} earlier")
+    reason = ("I emailed you a free review of your website." if emailed else f"I reviewed {site}.")
     if viewed:
-        reason = "you opened the free website review I sent over"
+        reason = "You opened the website review I sent you."
+    n = len(problems)
     return {
-        "goal": "Book a free 15-minute call (or get permission to send the calendar link). Don't sell on this call.",
-        "opener": f"Hi, is this the owner of {name}? … Great. This is {me} from {co}. "
-                  f"I'll be quick: {reason}, and I noticed a couple of things that are probably costing you customers. "
-                  "Have you got 30 seconds?",
-        "gatekeeper": f"No problem. Who looks after the website for {name}? … Could you pass on that {me} from {co} "
-                      f"called about a couple of quick fixes on {site}? What's the best time to catch them?",
+        "goal": "Book a 15-minute call. Don't sell on this call.",
+        "opener": f"Hi, this is {me} with {co}, a Wix Legend Partner. Am I speaking with the owner of {name}?\n"
+                  f"→ Thanks. I'll be brief. {reason} I found {n} issue{'s' if n != 1 else ''} that "
+                  f"{'are' if n != 1 else 'is'} likely costing you calls. Do you have 30 seconds?",
+        "gatekeeper": f"Thanks. Who handles the website for {name}? … Could you let them know {me} from {co} called "
+                      f"about {site}? When is the best time to reach them?",
         "problems": problems,
-        "value": f"We're a Wix Legend Partner and have built about 2,000 websites. Most of what I found are quick fixes"
-                 + (", and because you're paying for ads, fixing them makes every ad dollar work harder." if ads else
-                    ", and they usually mean more calls and bookings from the same visitors."),
+        "value": ("You're paying for ads, so these fixes make every ad dollar go further." if ads else
+                  "Each one is a quick fix, and together they usually mean more calls from the same visitors."),
         "questions": [
-            "Who looks after the website for you right now?",
-            "Where do most of your new customers find you: Google, word of mouth, social media?",
-            f"Is getting more {'bookings' if 'Book' in ' '.join(problems) else 'enquiries'} from the website something you'd want this year?",
+            "Who looks after the website at the moment?",
+            "How do most new customers find you: Google, referrals or social media?",
         ],
         "objections": [
-            ["We're happy with our website.", "That's great, it's a good base. These are small fixes, not a new site. "
-             "Would it hurt to see the 3 changes in a 15-minute call?"],
-            ["We don't have the budget.", "Totally fair. Some of these you can fix yourself, and I'll show you how for free. "
-             "If you ever want help, our sites start at $350 with a fixed quote."],
-            ["Just send me an email.", "Happy to. What's the best email? I'll send the review and my calendar, "
-             "and you can pick a time if it's useful."],
-            ["We already have someone.", "Good to hear. Feel free to pass the review to them, it's free. "
-             "If they're ever busy, we're here."],
-            ["How did you get my number?", f"It's listed on your website, {site}. I only call businesses about their "
-             "own website. Want me to take you off my list?"],
+            ["We're happy with the website.", "Good, it's a solid base. These are small fixes, not a new site. "
+             "Worth 15 minutes to see them?"],
+            ["No budget.", "Understood. I'll send the list so you can fix them yourself. If you want help, fixes start at $149."],
+            ["Just email me.", "Of course. What's the best address? I'll send the review and my booking link."],
+            ["We have someone.", "Great, feel free to pass the review on. It's free."],
+            ["Are you from Wix?", f"No, we're {co}, an independent agency and a Wix Legend Partner. We only work on Wix sites."],
+            ["How did you get my number?", f"It's on your website, {site}. Would you like me to take you off my list?"],
         ],
-        "close": "Would a free 15-minute call this week be worth it? I'll walk you through the fixes on screen. "
-                 "What works better for you, tomorrow or later in the week? (Then send the Calendly link by email.)",
-        "voicemail": f"Hi, this is {me} from {co}, a Wix design partner. I took a look at {site} and found "
-                     f"{len(problems)} quick fixes that could bring you more customers. I've put them in a free review "
-                     f"for you{' (link in my email)' if review or emailed else ''}. You can call me back on "
-                     f"{_say_phone(s.get('phone'))} or email {s.get('email') or 'info@nadevelopers.com'}. "
-                     "Have a great day.",
+        "close": "Can I take 15 minutes this week to walk you through the fixes? Is Wednesday or Thursday better?",
+        "voicemail": f"Hi, this is {me} with {co}, a Wix Legend Partner. I reviewed {site} and found {n} quick "
+                     f"fix{'es' if n != 1 else ''} that could bring you more calls."
+                     f"{' The review is in your email.' if review or emailed else ''} Call me back on "
+                     f"{_say_phone(s.get('phone'))}. Thank you.",
         "tips": tips,
     }
 
@@ -195,9 +188,9 @@ def free_site_script(db: W.DB, cfg, lead: dict) -> dict:
     return {
         "goal": "Find out if the business is still open and what they plan for the website, then book a "
                 "15-minute call to go through the best option.",
-        "opener": f"Hi, is this {name}? … Great. This is {me} from {co}, we're a Wix partner. Quick question: "
-                  "I noticed your website is on a free Wix address now, without your own domain. "
-                  "Is the business still running?",
+        "opener": f"Hi, this is {me} with {co}, a Wix Legend Partner. Is this {name}?\n"
+                  "→ I'm calling because your website is showing on a free Wix address, without your own domain. "
+                  "Is the business still operating?",
         "gatekeeper": f"No problem. Who looks after the website for {name}? I noticed it's on a free Wix address "
                       "and wanted to check if they're planning to get it back on their own domain.",
         "problems": [
@@ -222,14 +215,15 @@ def free_site_script(db: W.DB, cfg, lead: dict) -> dict:
              "for you, plus fix the few things I found, so it all works on day one."],
             ["We don't need a website.", "Understood. Most people search on Google before they call, so a simple "
              "site with your own domain usually pays for itself. Can I send you a quick example?"],
+            ["Are you from Wix?", f"No, we're {co}, an independent agency and a Wix Legend Partner."],
             ["How much?", "It depends on the size of the site. Let's do a free 15-minute call and I'll give you a fixed "
              "price for both options: staying on Wix or moving to WordPress."],
         ],
-        "close": "Two options: we upgrade it on Wix for you, or we move it to WordPress with cheaper hosting. "
-                 "Can we do 15 minutes this week so I can show you both with real prices?",
-        "voicemail": f"Hi, this is {me} from {co}, a Wix partner. I noticed the {name} website is on a free Wix "
-                     "address now. If you'd like it back on your own domain, or a cheaper option than Wix, call me back "
-                     f"on {_say_phone(s.get('phone'))}. Thanks!",
+        "close": "There are two options: we upgrade it on Wix for you, or move it to WordPress with lower-cost hosting. "
+                 "Can I take 15 minutes this week to show you both with prices?",
+        "voicemail": f"Hi, this is {me} with {co}, a Wix Legend Partner. The {name} website is showing on a free Wix "
+                     "address. If you'd like it back on your own domain, or a lower-cost option, call me back on "
+                     f"{_say_phone(s.get('phone'))}. Thank you.",
         "tips": ["Ask, don't assume: some free sites are open businesses that never upgraded.",
                  "If they want to stay on Wix, offer to do the upgrade and domain reconnection for them.",
                  "If cost is the problem, lead with the WordPress move and hosting."],
@@ -246,7 +240,8 @@ def ai_script(db: W.DB, cfg, lead: dict) -> dict:
     base = template_script(db, cfg, lead)
     prompt = f"""You coach {s['sender_name']} from {s['company']} (Wix Legend Partner, about 2,000 websites built in
 8 years, fixed quotes, sites from $350) who is about to phone a small business in North America himself.
-He is polite, calm and short. The goal of the call is ONLY to book a free 15-minute call ({s['calendly']}) or get
+He is polite, calm and short. He introduces himself as "{s['sender_name']} with {s['company']}, a Wix Legend
+Partner" and NEVER says or implies he is calling from Wix. Every line is short, professional and to the point. The goal of the call is ONLY to book a free 15-minute call ({s['calendly']}) or get
 permission to email the calendar link. Never pressure. If they ask not to be called, apologise and stop.
 
 Business facts:
@@ -280,9 +275,9 @@ def get_script(db: W.DB, cfg, lead: dict, refresh: bool = False, use_ai: bool = 
     init(db)
     if not refresh:
         r = db.q("SELECT data, source FROM call_scripts WHERE domain=?", (lead["domain"],))
-        if r and not (is_free_site(lead) and r[0][1] != "free_site"):
+        if r and r[0][1] != "template" and not (is_free_site(lead) and r[0][1] != "free_site"):
             return json.loads(r[0][0]), r[0][1]
-    src = "template"
+    src = "template2"
     data = None
     if is_free_site(lead):
         data = free_site_script(db, cfg, lead)

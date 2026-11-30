@@ -66,7 +66,8 @@ def lead_record(db, cfg, lead, why_map, viewed, s) -> dict:
     if C.is_free_site(lead):
         script = C.free_site_script(db, cfg, lead)
     else:
-        script = json.loads(sc[0][0]) if sc else C.template_script(db, cfg, lead)
+        script = json.loads(sc[0][0]) if sc and not sc[0][0].startswith('{"goal": "Book a free') \
+            else C.template_script(db, cfg, lead)
     ok, when = C.good_time(lead)
     try:
         review = WS.audit_url(db, lead["domain"]) or ""

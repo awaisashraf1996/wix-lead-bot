@@ -3335,6 +3335,11 @@ class OutreachPage(Page):
             self.btn_send_sel.pack(side="right")
         else:
             self.btn_send_sel.pack_forget()
+        if tab == "draft":
+            self.btn_approve_all.config(text=f"✓  Approve ({n})" if n else "✓  Approve all")
+            self.btn_approve_all.pack(side="right", padx=6)
+        else:
+            self.btn_approve_all.pack_forget()
         self.sel_hint.config(text="" if n else "Tick the boxes to pick emails")
         try:
             self._sync_ticks()
@@ -3449,11 +3454,14 @@ class OutreachPage(Page):
         self.refresh()
 
     def approve_all(self):
-        kids = self.tree.get_children()
+        """Approve the ticked drafts, or all of them when none is ticked."""
+        picked = self._sel_ids()
+        kids = [str(i) for i in picked] or [k for k in self.tree.get_children() if k.isdigit()]
         if self.filter.get() != "draft" or not kids:
             return
-        if not messagebox.askyesno("Approve all", f"Approve all {len(kids)} drafts shown?\n"
-                                   "Tip: read at least a few first."):
+        what = f"the {len(kids)} selected drafts" if picked else f"all {len(kids)} drafts"
+        if not messagebox.askyesno("Approve", f"Approve {what}?\nThey'll go out with 'Send approved', "
+                                   "within your daily limit.\nTip: read a few first."):
             return
         for i in kids:
             O.update_message(self.db, int(i), status="approved", approved_at=W.now())
@@ -3785,8 +3793,8 @@ class CallsPage(Page):
             return
         lead = self.lead
         r = self.db.q("SELECT data, source FROM call_scripts WHERE domain=?", (lead["domain"],))
-        if r and C.is_free_site(lead) and r[0][1] != "free_site":
-            r, refresh = None, True       # older script: switch to the free-address pitch
+        if r and (r[0][1] == "template" or (C.is_free_site(lead) and r[0][1] != "free_site")):
+            r, refresh = None, True       # older wording: write it again
         if r and not refresh:
             return self.show_script(json.loads(r[0][0]), r[0][1])
         self.script.config(state="normal")
@@ -3807,7 +3815,7 @@ class CallsPage(Page):
         t = self.script
         t.config(state="normal")
         t.delete("1.0", "end")
-        t.insert("end", {"ai": "Written by Gemini for this business",
+        t.insert("end", {"ai": "Written by Gemini for this business", "template2": "Written from what the bot found on their site",
                           "free_site": "FREE WIX ADDRESS: plan may have lapsed. Ask first, then offer a Wix upgrade or "
                                        "a cheaper move to WordPress"}.get(src, "Written from what the bot found on their "
                                                                                "site (add a Gemini key for a fully custom script)")
