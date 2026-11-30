@@ -24,6 +24,7 @@ import audit as A
 import calls as C
 import team as T
 import importer as IM
+import voice as V
 import outreach as O
 import security as S
 import updater as U
@@ -853,6 +854,30 @@ class App:
         except Exception as e:
             self.toast(f"Preview failed: {e}")
 
+    def show_ava_call(self, key):
+        text = self.db.get_kv(f"ava_call:{key}", "") or "No details saved for this call."
+        win = tk.Toplevel(self.root)
+        win.title("Call taken by Ava")
+        win.configure(bg=BG)
+        win.geometry("620x520")
+        win.transient(self.root)
+        t = tk.Text(win, wrap="word", font=F(10), relief="flat", padx=14, pady=12)
+        t.pack(fill="both", expand=True, padx=12, pady=(12, 0))
+        t.insert("1.0", text)
+        t.config(state="disabled")
+        b = tk.Frame(win, bg=BG)
+        b.pack(fill="x", padx=12, pady=10)
+        if not key.startswith("tel:"):
+            Btn(b, text="👤  Open lead", command=lambda: (win.destroy(), self.open_profile(key))).pack(side="left")
+            Btn(b, text="📞  Call back", style="Primary.TButton",
+                command=lambda: (win.destroy(), self.show("calls", select=key))).pack(side="left", padx=6)
+        else:
+            num = key[4:]
+            Btn(b, text=f"📋  Copy {num}", command=lambda: (self.root.clipboard_clear(),
+                                                           self.root.clipboard_append(num),
+                                                           self.toast("Number copied"))).pack(side="left")
+        Btn(b, text="Close", command=win.destroy).pack(side="right")
+
     def leftovers_tick_once(self):
         """Send queued emails now (e.g. your marketer just wrote some)."""
         try:
@@ -961,6 +986,12 @@ class App:
                                              "from your website. See Outreach > Replies."))
                     if res.get("error"):
                         self.q.put(("log", "Website: " + res["error"]))
+                    if V.settings(self.cfg)["enabled"]:
+                        try:
+                            for c in V.pull_calls(self.db, self.cfg):
+                                self.q.put(("toast", f"☎ Ava took a call: {c['who']}"))
+                        except Exception as e:
+                            self.q.put(("log", f"Phone assistant: {e}"))
                     if T.enabled(self.cfg):
                         try:
                             t = T.sync(self.db, self.cfg)["pulled"]
@@ -1621,6 +1652,10 @@ class DashboardPage(Page):
             if kind == "inquiry":
                 cmd = lambda: self.app.show("outreach", view="replies")
                 items.append((f"★  New website inquiry: {label}", cmd, tid))
+                continue
+            if kind == "inbound":
+                who_ = label[4:] if label.startswith("tel:") else label
+                items.append((f"☎  Ava took a call: {who_}", lambda d=dom: self.app.show_ava_call(d), tid))
                 continue
             items.append((f"★  {O.TASK_LABELS.get(kind, kind)}: {label}",
                           lambda d=dom: self.app.open_profile(d), tid))
@@ -4286,6 +4321,52 @@ class SettingsPage(Page):
         Btn(bf, text="Sync projects + offer now", command=self.sync_website).pack(side="left")
 
         # --- email content (branding)
+        tP = tk.Frame(nb, bg=BG)
+        nb.add(tP, text="  Phone (Ava)  ")
+        c = card(tP, "Ava: answers calls to your US number", pad=18)
+        c.pack(fill="x")
+        tk.Label(c.inner, text="Ava is a virtual assistant that answers calls to your Twilio number, day and night. She "
+                               "finds out who's calling and what they need, offers a free 15-minute call with you, emails "
+                               "them your Calendly link, and emails you a summary. Every call shows on your Dashboard. "
+                               "She only answers calls; she never calls anyone. About $1.15 a month for the number plus "
+                               "about $0.20 per call, paid to Twilio.",
+                 bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w")
+        g = tk.Frame(c.inner, bg=CARD)
+        g.pack(anchor="w", pady=(12, 0))
+        self.v_sid, self.v_tok, self.v_num = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self.v_voice, self.v_on = tk.StringVar(), tk.BooleanVar()
+        rows = (("Twilio Account SID", ttk.Entry(g, textvariable=self.v_sid, width=40)),
+                ("Auth Token", ttk.Entry(g, textvariable=self.v_tok, width=40, show="•")))
+        for i_, (lab, w) in enumerate(rows):
+            tk.Label(g, text=lab, bg=CARD, fg=TEXT, width=18, anchor="w").grid(row=i_, column=0, sticky="w", pady=3)
+            w.grid(row=i_, column=1, sticky="w", pady=3)
+        self.v_tok_note = tk.Label(g, text="", bg=CARD, fg=GREEN, font=F(9))
+        self.v_tok_note.grid(row=1, column=2, sticky="w", padx=8)
+        tk.Label(g, text="Phone number", bg=CARD, fg=TEXT, width=18, anchor="w").grid(row=2, column=0, sticky="w", pady=3)
+        self.v_num_cb = ttk.Combobox(g, textvariable=self.v_num, width=37, state="readonly")
+        self.v_num_cb.grid(row=2, column=1, sticky="w", pady=3)
+        Btn(g, text="Load my numbers", command=self.load_numbers).grid(row=2, column=2, sticky="w", padx=8)
+        tk.Label(g, text="Voice", bg=CARD, fg=TEXT, width=18, anchor="w").grid(row=3, column=0, sticky="w", pady=3)
+        ttk.Combobox(g, textvariable=self.v_voice, values=list(V.VOICES), width=37, state="readonly").grid(
+            row=3, column=1, sticky="w", pady=3)
+        tk.Label(c.inner, text="What Ava may say about your services and prices", bg=CARD, fg=TEXT,
+                 font=F(10, "bold")).pack(anchor="w", pady=(12, 2))
+        self.v_prices = tk.Text(c.inner, height=4, wrap="word", font=F(9), relief="flat",
+                                highlightthickness=1, highlightbackground=BORDER)
+        self.v_prices.pack(fill="x")
+        ttk.Checkbutton(c.inner, text="Ava answers my calls", variable=self.v_on).pack(anchor="w", pady=(10, 4))
+        b = tk.Frame(c.inner, bg=CARD)
+        b.pack(anchor="w")
+        Btn(b, text="Save and connect", style="Primary.TButton", command=self.save_voice).pack(side="left")
+        Btn(b, text="Open Twilio", command=lambda: open_url("https://console.twilio.com/")).pack(side="left", padx=6)
+        self.v_state = tk.Label(c.inner, bg=CARD, fg=MUTED, justify="left", anchor="w")
+        self.v_state.pack(fill="x", pady=(10, 0))
+        tk.Label(c.inner, text="Setup: 1) Sign up at twilio.com and upgrade the account (add funds). 2) Phone Numbers > "
+                               "Buy a number: a US local number with Voice. 3) Copy the Account SID and Auth Token from "
+                               "the Twilio console home page into the boxes above. 4) Load my numbers, pick it, tick "
+                               "'Ava answers my calls', then Save and connect. 5) Call the number to test.",
+                 bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w", pady=(10, 0))
+
         tT = tk.Frame(nb, bg=BG)
         nb.add(tT, text="  Team  ")
         c = card(tT, "Lead portal for your marketing person", pad=18)
@@ -4461,6 +4542,17 @@ class SettingsPage(Page):
         self.ws_state.config(text=(f"Application Password: {'saved (encrypted)' if haspw else 'not set'}"
                                    + (f"   ·   last sync {synced[:16].replace('T', ' ')}" if synced else "")),
                              fg=GREEN if haspw and ws["enabled"] else MUTED)
+        vs = V.settings(self.app.cfg)
+        self.v_sid.set(vs["sid"])
+        self.v_tok.set("")
+        self.v_tok_note.config(text="saved (encrypted)" if S.get_secret(self.app.cfg, "twilio_token") else "")
+        self.v_num.set(vs["number"])
+        self.v_voice.set(next((k for k, v in V.VOICES.items() if v == vs["voice"]), list(V.VOICES)[0]))
+        self.v_on.set(bool(vs["enabled"]))
+        self.v_prices.delete("1.0", "end")
+        self.v_prices.insert("1.0", vs["prices"])
+        self.v_state.config(text=(f"On: Ava answers {vs['number']}" if vs["enabled"] and vs["number"] else "Off"),
+                            fg=GREEN if vs["enabled"] else MUTED)
         ts = T.settings(self.app.cfg)
         self.team_on.set(bool(ts["enabled"]))
         self.team_share.set(ts["share"])
@@ -4514,6 +4606,47 @@ class SettingsPage(Page):
         if not quiet:
             self.app.toast("Saved")
         self.refresh()
+
+    def _voice_store(self):
+        if self.v_tok.get().strip():
+            S.save_secret(self.app.cfg, "twilio_token", self.v_tok.get().strip())
+        vs = V.settings(self.app.cfg)
+        nums = getattr(self, "_v_numbers", None) or []
+        pick = next((n for n in nums if n["number"] == self.v_num.get()), None)
+        self.app.cfg.set("voice", {**vs, "sid": self.v_sid.get().strip(),
+                                   "number": self.v_num.get(), "number_sid": pick["sid"] if pick else vs["number_sid"],
+                                   "voice": V.VOICES.get(self.v_voice.get(), vs["voice"]),
+                                   "prices": self.v_prices.get("1.0", "end").strip() or V.DEFAULT_PRICES,
+                                   "enabled": bool(self.v_on.get())})
+        self.app.cfg.save()
+
+    def load_numbers(self):
+        self._voice_store()
+
+        def done(nums):
+            if nums is None:
+                return
+            self._v_numbers = nums
+            self.v_num_cb.config(values=[n["number"] for n in nums])
+            if nums and self.v_num.get() not in [n["number"] for n in nums]:
+                self.v_num.set(nums[0]["number"])
+            if not nums:
+                messagebox.showinfo("Twilio", "No numbers in this Twilio account yet. Buy one in Twilio: "
+                                              "Phone Numbers > Buy a number (US, Voice).")
+        self.app.run_job("Loading Twilio numbers", lambda: V.numbers(self.app.cfg), after=done)
+
+    def save_voice(self):
+        self._voice_store()
+        if not V.settings(self.app.cfg)["number_sid"] and self.v_on.get():
+            return messagebox.showinfo("Ava", "Click 'Load my numbers' and pick your number first.")
+
+        def done(r):
+            if not r:
+                return
+            self.refresh()
+            messagebox.showinfo("Ava", f"Connected. Ava now answers {r['number']}" if V.settings(self.app.cfg)["enabled"]
+                                else "Saved. Ava is off: calls go to a simple voicemail.")
+        self.app.run_job("Connecting Ava", lambda: V.connect(self.db, self.app.cfg), after=done)
 
     def save_team(self, quiet=False):
         if self.team_on.get() and not WS.enabled(self.app.cfg):
