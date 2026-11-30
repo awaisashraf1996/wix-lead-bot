@@ -60,6 +60,33 @@ WARN_BG = TROUGH = TREE_HEAD = SEL = BTN = BTN_HOVER = ACCENT_TXT = ""
 LEVEL_TINT: dict = {}
 
 
+# Leads list: one colour per stage, so you see at a glance who's been emailed, called, etc.
+STAGE_ROW = {   # key: (label, light bg, light fg, dark bg, dark fg)
+    "emailed": ("Emailed", "#E4F6E9", "#1B4D2B", "#1D3A28", "#CDEFD8"),
+    "called": ("Called", "#2E8B57", "#FFFFFF", "#2E8B57", "#FFFFFF"),
+    "replied": ("Replied", "#DCEAFE", "#1E3A8A", "#1E3354", "#D6E4FF"),
+    "booked": ("Call booked / proposal", "#EDE3FD", "#4C1D95", "#352a52", "#E9DDFF"),
+    "won": ("Won", "#FFE7A3", "#6B4E00", "#5a4712", "#FFE9AE"),
+    "closed": ("Not interested / unsubscribed", "#EEEEEE", "#8A8F98", "#22282F", "#7D8794"),
+}
+
+
+def stage_of(status: str, called: bool) -> str:
+    if status == "won":
+        return "won"
+    if status in ("call_booked", "proposal_sent"):
+        return "booked"
+    if status in ("lost", "unsubscribed", "bounced", "do_not_contact"):
+        return "closed"
+    if status == "replied":
+        return "replied"
+    if called:
+        return "called"
+    if status in ("emailed", "no_reply", "later"):
+        return "emailed"
+    return ""
+
+
 def apply_theme(name: str) -> None:
     global THEME, BG, CARD, BORDER, MUTED, TEXT, SOFT, HOVER, ACTIVE, INFO, INFO_BORDER
     global WARN_BG, TROUGH, TREE_HEAD, SEL, BTN, BTN_HOVER, ACCENT_TXT, LEVEL_TINT
@@ -2469,6 +2496,14 @@ class LeadsPage(Page):
     def fill(self):
         recs = self.db.lead_records()
         status = {d: s for d, s in self.db.q("SELECT domain, status FROM outreach")}
+        try:
+            called = {d for (d,) in self.db.q("SELECT DISTINCT domain FROM calls")}
+        except Exception:
+            called = set()
+        dark = THEME == "dark"
+        for k, (_l, lb, lf, db_, df) in STAGE_ROW.items():
+            self.tree.tag_configure("st_" + k, background=db_ if dark else lb, foreground=df if dark else lf)
+        stage_n = {k: 0 for k in STAGE_ROW}
         q = self.fsearch.get().strip().lower()
         lvl = self.flevel.get().lower()
         reg = self.fregion.get()
@@ -2500,7 +2535,10 @@ class LeadsPage(Page):
             if q and q not in f"{name} {r['domain']} {r.get('city') or ''} {r.get('emails') or ''}".lower():
                 continue
             self.records[r["domain"]] = r
-            self.tree.insert("", "end", iid=r["domain"], tags=(r["level"],), values=(
+            stg = stage_of(s, r["domain"] in called)
+            if stg:
+                stage_n[stg] += 1
+            self.tree.insert("", "end", iid=r["domain"], tags=(("st_" + stg) if stg else r["level"],), values=(
                 level_text(r["level"]), name,
                 ", ".join(x for x in (r.get("city"), (r.get("region") or "")[3:]) if x),
                 self.cat_label(r["category"] or ""), r["score"] or 0,
@@ -2513,6 +2551,12 @@ class LeadsPage(Page):
             b.pack(side="left", padx=(0, 8))
             b.config(cursor="hand2")
             b.bind("<Button-1>", lambda e, k=k: (self.flevel.set(W.LEVELS[k][0]), self.fill()))
+        tk.Label(self.legend, text="   Rows:", bg=BG, fg=MUTED, font=F(9)).pack(side="left")
+        dark = THEME == "dark"
+        for k, (lab, lb, lf, db_, df) in STAGE_ROW.items():
+            if stage_n[k]:
+                tk.Label(self.legend, text=f" {lab} {stage_n[k]:,} ", bg=db_ if dark else lb,
+                         fg=df if dark else lf, font=F(9, "bold"), padx=4, pady=2).pack(side="left", padx=(6, 0))
         tk.Label(self.legend, text=f"   showing {len(self.records):,}", bg=BG, fg=MUTED,
                  font=F(9)).pack(side="left")
         reapply_sort(self.tree)
