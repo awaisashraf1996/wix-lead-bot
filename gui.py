@@ -26,6 +26,7 @@ import team as T
 import importer as IM
 import voice as V
 import social as SO
+import today as TD
 import outreach as O
 import security as S
 import updater as U
@@ -996,6 +997,67 @@ class App:
                 command=lambda n=net: go(n)).pack(side="left", padx=(0, 8))
         Btn(b, text="Cancel", command=win.destroy).pack(side="right")
 
+    def dm_session(self, leads):
+        """Instagram/Facebook one after another: copy, open, next."""
+        leads = [l for l in leads if SO.links(l)]
+        if not leads:
+            return self.toast("Nobody to message right now.")
+        win = tk.Toplevel(self.root)
+        win.title("Message session")
+        win.configure(bg=BG)
+        win.geometry("760x560")
+        c = card(win, pad=18)
+        c.pack(fill="both", expand=True, padx=12, pady=12)
+        r = c.inner
+        head = tk.Frame(r, bg=CARD)
+        head.pack(fill="x")
+        name = tk.Label(head, bg=CARD, fg=TEXT, font=F(15, "bold"), anchor="w")
+        name.pack(side="left")
+        prog = tk.Label(head, bg=CARD, fg=MUTED, font=F(10))
+        prog.pack(side="right")
+        sub = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), anchor="w")
+        sub.pack(fill="x", pady=(2, 8))
+        t = tk.Text(r, wrap="word", font=F(11), height=9, relief="flat", padx=12, pady=10,
+                    highlightthickness=1, highlightbackground=BORDER)
+        t.pack(fill="both", expand=True)
+        b = tk.Frame(r, bg=CARD)
+        b.pack(fill="x", pady=(12, 0))
+        pos = {"i": 0, "sent": 0}
+
+        def show():
+            for w in b.winfo_children():
+                w.destroy()
+            if pos["i"] >= len(leads):
+                win.destroy()
+                return self.toast(f"Message session done: {pos['sent']} messages.", GREEN)
+            lead = leads[pos["i"]]
+            nets = SO.links(lead)
+            name.config(text=C.clean_name(lead))
+            prog.config(text=f"{pos['i'] + 1} of {len(leads)}")
+            sub.config(text=f"{lead.get('city') or ''} {lead.get('region') or ''} · "
+                            + ", ".join(SO.NETWORKS[n] for n in nets))
+            t.delete("1.0", "end")
+            t.insert("1.0", SO.message(self.db, self.cfg, lead, next(iter(nets))))
+            icons = {"instagram": "📷", "facebook": "👍"}
+            for net in nets:
+                Btn(b, text=f"{icons[net]}  Copy, open {SO.NETWORKS[net]}, next", style="Primary.TButton",
+                    command=lambda n=net, l=lead: go(l, n)).pack(side="left", padx=(0, 8))
+            Btn(b, text="Skip →", command=nxt).pack(side="right")
+            Btn(b, text="Stop", command=win.destroy).pack(side="right", padx=6)
+
+        def go(lead, net):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(t.get("1.0", "end").strip())
+            open_url(SO.chat_url(net, SO.links(lead)[net]))
+            SO.log(self.db, self.cfg, lead, net)
+            pos["sent"] += 1
+            nxt()
+
+        def nxt():
+            pos["i"] += 1
+            show()
+        show()
+
     def show_ava_call(self, key):
         text = self.db.get_kv(f"ava_call:{key}", "") or "No details saved for this call."
         win = tk.Toplevel(self.root)
@@ -1025,19 +1087,24 @@ class App:
         try:
             if (S.get_secret(self.cfg, "smtp_password") and "Sending emails" not in self.side_jobs
                     and O.daily_limit(self.db, self.cfg) - O.sent_today(self.db) > 0):
-                self.run_job("Sending emails", lambda: O.send_leftovers(self.db, self.cfg),
-                             after=lambda n: n and self.toast(f"{n} emails sent", GREEN))
+                self.run_job("Sending emails", lambda: (O.auto_followups(self.db, self.cfg),
+                                                        O.send_leftovers(self.db, self.cfg))[1],
+                             after=lambda n: self.toast(f"{n or 0} emails sent", GREEN))
         except Exception:
             pass
 
     def leftovers_tick(self):
-        """Emails you clicked Send on that didn't fit yesterday's limit go out today."""
+        """Emails you already approved (campaigns, follow-ups) go out by themselves within your limit."""
         try:
             if (S.get_secret(self.cfg, "smtp_password") and "Sending emails" not in self.side_jobs
-                    and self.db.q("SELECT 1 FROM messages WHERE status='approved' AND auto_send=1 LIMIT 1")
                     and O.daily_limit(self.db, self.cfg) - O.sent_today(self.db) > 0):
-                self.run_job("Sending emails", lambda: O.send_leftovers(self.db, self.cfg),
-                             after=lambda n: n and self.toast(f"{n} waiting campaign emails sent", GREEN))
+                def work():
+                    O.auto_followups(self.db, self.cfg)
+                    return O.send_leftovers(self.db, self.cfg)
+                if (O.settings(self.cfg).get("auto_followups", True)
+                        or self.db.q("SELECT 1 FROM messages WHERE status='approved' AND auto_send=1 LIMIT 1")):
+                    self.run_job("Sending emails", work,
+                                 after=lambda n: n and self.toast(f"{n} emails sent (campaigns and follow-ups)", GREEN))
         except Exception:
             pass
         self.root.after(30 * 60 * 1000, self.leftovers_tick)
@@ -1165,7 +1232,7 @@ class App:
             tk.Label(side, image=self.images["logo_sidebar"], bg=CARD).pack(pady=(22, 4), padx=12)
         tk.Label(side, text="WIX LEAD BOT", bg=CARD, fg=MUTED, font=F(8, "bold")).pack(pady=(0, 18))
         self.nav = {}
-        items = [("dashboard", "⌂", "Dashboard"), ("find", "⌕", "Find leads"),
+        items = [("dashboard", "⌂", "Dashboard"), ("today", "✓", "Today"), ("find", "⌕", "Find leads"),
                  ("yp", "☰", "Yellow Pages"), ("leads", "★", "Leads"),
                  ("outreach", "✉", "Outreach"), ("calls", "☏", "Calls"), ("inbox", "⇩", "Inbox"),
                  ("pipeline", "▤", "Pipeline"),
@@ -1220,7 +1287,7 @@ class App:
         self.pages_host = tk.Frame(right, bg=BG)
         self.pages_host.pack(fill="both", expand=True, padx=22, pady=(16, 8))
         self.pages = {
-            "dashboard": DashboardPage(self), "find": FindPage(self), "yp": YPPage(self),
+            "dashboard": DashboardPage(self), "today": TodayPage(self), "find": FindPage(self), "yp": YPPage(self),
             "leads": LeadsPage(self), "outreach": OutreachPage(self), "inbox": InboxPage(self),
             "calls": CallsPage(self),
             "pipeline": PipelinePage(self), "coverage": CoveragePage(self),
@@ -4101,6 +4168,93 @@ class CallsPage(Page):
         if self.lead:
             self.app.show("leads", select=self.lead["domain"])
 
+
+
+class TodayPage(Page):
+    title = "Today"
+    subtitle = "Everything that needs you today, across email, calls and messages. Work top to bottom."
+
+    def build(self):
+        self.kpi = tk.Frame(self.body, bg=BG)
+        self.kpi.pack(fill="x")
+        sc = ScrollFrame(self.body, bg=BG)
+        sc.pack(fill="both", expand=True, pady=(12, 0))
+        self.list = sc.body
+
+    def refresh(self, **kw):
+        for w in self.kpi.winfo_children():
+            w.destroy()
+        for w in self.list.winfo_children():
+            w.destroy()
+        d = TD.summary(self.db, self.app.cfg)
+        t = d["today"]
+        for i, (n, lab, col) in enumerate(((t["first"], "first emails sent", TEAL),
+                                           (t["follow"], "follow-ups sent", "#7A5AF8"),
+                                           (t["calls"], "calls made", GREEN), (t["dms"], "messages sent", AMBER))):
+            c = card(self.kpi, pad=12)
+            c.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 10, 0))
+            self.kpi.columnconfigure(i, weight=1)
+            tk.Label(c.inner, text=str(n), bg=CARD, fg=col, font=F(22, "bold")).pack(anchor="w")
+            tk.Label(c.inner, text=lab + " today", bg=CARD, fg=MUTED, font=F(9)).pack(anchor="w")
+        names = {r["domain"]: C.clean_name(r) for r in self.db.lead_records()}
+        o = O.settings(self.app.cfg)
+
+        def section(n, title, why, names_, btn, cmd, kind="Primary.TButton", extra=None):
+            c = card(self.list, pad=14)
+            c.pack(fill="x", pady=(0, 10))
+            top = tk.Frame(c.inner, bg=CARD)
+            top.pack(fill="x")
+            tk.Label(top, text=str(n), bg=CARD, fg=TEAL if n else MUTED, font=F(20, "bold"), width=4,
+                     anchor="w").pack(side="left")
+            box = tk.Frame(top, bg=CARD)
+            box.pack(side="left", fill="x", expand=True)
+            tk.Label(box, text=title, bg=CARD, fg=TEXT, font=F(12, "bold"), anchor="w").pack(fill="x")
+            tk.Label(box, text=why, bg=CARD, fg=MUTED, font=F(9), anchor="w", justify="left",
+                     wraplength=640).pack(fill="x")
+            if names_:
+                tk.Label(box, text=" · ".join(names_[:6]) + (f"  +{len(names_) - 6} more" if len(names_) > 6 else ""),
+                         bg=CARD, fg=ACCENT_TXT, font=F(9), anchor="w", justify="left", wraplength=640).pack(
+                    fill="x", pady=(4, 0))
+            if extra:
+                extra(top)
+            Btn(top, text=btn, style=kind, command=cmd, state="normal" if n else "disabled").pack(side="right")
+
+        section(len(d["replies"]), "1. Answer replies",
+                "People who wrote back. Answer these first: they're the closest to a deal.",
+                [names.get(r[0], r[1] or r[0]) for r in d["replies"]], "↩  Open replies",
+                lambda: self.app.show("outreach", view="replies"))
+        section(len(d["hot_calls"]), "2. Hot calls",
+                "Call-backs due, people who opened their free review, and people who replied. Call these tonight.",
+                [r["name"] for r in d["hot_calls"]], "📞  Start call session", lambda: self.app.show("calls"))
+        section(len(d["follow_calls"]), "3. Follow-up calls",
+                "Emailed, no reply yet. A call a day or two after the email is what gets most meetings.",
+                [r["name"] for r in d["follow_calls"]], "📞  Call them", lambda: self.app.show("calls"),
+                kind="Dark.TButton")
+        section(len(d["dms"]), "4. Instagram / Facebook messages",
+                "Emailed 2+ days ago, no answer, and they have Instagram or Facebook. Copy, open, next: about 10 seconds each.",
+                [C.clean_name(l) for l in d["dms"]], "💬  Start message session",
+                lambda: self.app.dm_session(d["dms"]))
+        start_n = min(len(d["new"]), 50)
+        section(len(d["new"]), "5. Start new leads",
+                f"Super and Hot leads with an email who haven't heard from you. Starts the next {start_n}: "
+                "you check the emails once and click Send. Follow-ups then run by themselves.",
+                [C.clean_name(l) for l in d["new"]], f"🚀  Start {start_n}",
+                lambda: self.app.contact_dialog(domains=[l["domain"] for l in d["new"][:start_n]]))
+
+        def auto_box(parent):
+            v = tk.BooleanVar(value=bool(o.get("auto_followups", True)))
+
+            def flip():
+                out = dict(self.app.cfg.get("outreach", {}) or {})
+                out["auto_followups"] = v.get()
+                self.app.cfg.set("outreach", out)
+                self.app.cfg.save()
+                self.app.toast("Follow-ups now send by themselves" if v.get() else "Follow-ups now wait for your approval")
+            ttk.Checkbutton(parent, text="Send automatically", variable=v, command=flip).pack(side="right", padx=10)
+        section(d["followups_queued"], "6. Follow-up emails",
+                "Day 3, 7 and 14 emails to people who haven't replied, written from your notes where you have them. "
+                "They stop by themselves when someone replies, books or unsubscribes.",
+                [], "📤  Send waiting now", lambda: self.app.leftovers_tick_once(), kind="Dark.TButton", extra=auto_box)
 
 
 class InboxPage(Page):

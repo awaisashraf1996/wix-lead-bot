@@ -73,6 +73,7 @@ DEFAULTS = {
     "phone": "+1 310 565 3789",
     "wp_move_offer": "",
     "no_limit": False,
+    "auto_followups": True,
     "proof_line": "Wix Legend Partner · About 2,000 projects in 8 years · 24/7 support · Fixed written quote",
     "portfolio_url": "https://nadevelopers.com/portfolio",
     "offer": "Black Friday: free logo design with every new website order until December 1.",
@@ -627,6 +628,24 @@ def contact_leads(db: W.DB, cfg, domains: list[str], use_ai: bool, approve: bool
         out["sent"] = send_approved(db, cfg)
         out["queued"] = len(messages(db, "approved"))
     return out
+
+
+def auto_followups(db: W.DB, cfg) -> int:
+    """You approved the first email, so follow-ups go out by themselves (written from your notes when
+    there are any). Stops as soon as the lead replies, books, bounces or unsubscribes."""
+    if not settings(cfg).get("auto_followups", True):
+        return 0
+    before = {m["id"] for m in messages(db)}
+    create_due_followups(db, cfg)
+    n = 0
+    for m in messages(db, "draft"):
+        if m["id"] not in before and m["step"] >= 2:
+            update_message(db, m["id"], status="approved", approved_at=W.now())
+            db.x("UPDATE messages SET auto_send=1 WHERE id=?", (m["id"],))
+            n += 1
+    if n:
+        W.log(f"{n} follow-up emails queued to send.")
+    return n
 
 
 def autopilot_day(db: W.DB, cfg, psi_key: str = "") -> dict:
@@ -1236,6 +1255,12 @@ def send_approved(db: W.DB, cfg, only_ids=None) -> int:
                                          "AND id!=?", (msg["domain"], msg["id"])):
                 update_message(db, msg["id"], status="cancelled", error="this lead already got its first email")
                 continue
+            if msg["step"] >= 2:
+                st_now = (get_outreach(db, msg["domain"]) or {}).get("status") or ""
+                if st_now in ("replied", "call_booked", "proposal_sent", "won", "lost", "unsubscribed",
+                              "bounced", "do_not_contact"):
+                    update_message(db, msg["id"], status="cancelled", error=f"stopped: lead is {st_now}")
+                    continue
             if msg["step"] == 1:
                 msg = _with_audit_page(db, cfg, msg)
             W.progress(phase="send", done=i, total=len(queue), label=f"Sending to {msg['to_addr']}")
