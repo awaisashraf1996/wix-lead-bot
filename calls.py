@@ -383,8 +383,37 @@ def call_list(db: W.DB, limit: int = 300) -> list[dict]:
         out.append({"domain": lead["domain"], "name": clean_name(lead), "phone": nums[0],
                     "level": lead["level"], "why": why, "prio": prio + (5 if ok else 0), "when": when,
                     "ok_now": ok, "region": lead.get("region") or ""})
+    info = email_info(db)
+    for r in out:
+        r["emails"] = info.get(r["domain"], "Not emailed")
     out.sort(key=lambda r: -r["prio"])
     return out[:limit]
+
+
+def email_info(db) -> dict:
+    """Per lead, in a few words: how many of the emails went out, what's next, and what they did."""
+    sent, queued = {}, {}
+    for d, st, n in db.q("SELECT domain, status, COUNT(*) FROM messages WHERE status IN ('sent','approved') "
+                         "GROUP BY domain, status"):
+        (sent if st == "sent" else queued)[d] = n
+    status = dict(db.q("SELECT domain, status FROM outreach"))
+    opened = {d for (d,) in db.q("SELECT DISTINCT domain FROM tasks WHERE kind='viewed'")}
+    special = {"replied": "replied", "unsubscribed": "unsubscribed", "bounced": "bounced",
+               "call_booked": "booked", "later": "said later", "lost": "not interested"}
+    out = {}
+    for d in set(sent) | set(queued) | set(status):
+        n, q = sent.get(d, 0), queued.get(d, 0)
+        if not n and not q:
+            continue
+        parts = [f"{n} of 4 sent" if n else "Queued"]
+        if q and n:
+            parts.append(f"{q} queued")
+        if d in opened:
+            parts.append("opened")
+        if status.get(d) in special:
+            parts.append(special[status[d]])
+        out[d] = " · ".join(parts)
+    return out
 
 
 FOLLOWUP = {

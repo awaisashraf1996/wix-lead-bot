@@ -3866,7 +3866,8 @@ class CallsPage(Page):
         pw.pack(fill="both", expand=True)
         lc = card(pw, pad=8)
         fr, self.tree = make_tree(lc.inner, [("name", "Business", 160), ("phone", "Phone", 112),
-                                             ("why", "Why call", 170), ("when", "Their time", 125)], height=20)
+                                             ("why", "Why call", 170), ("emails", "Emails", 130),
+                                             ("when", "Their time", 125)], height=20)
         fr.pack(fill="both", expand=True)
         self.tree.tag_configure("now", foreground=TEXT)
         self.tree.tag_configure("later", foreground=MUTED)
@@ -3974,7 +3975,7 @@ class CallsPage(Page):
                 continue
             self.rows[it["domain"]] = it
             self.tree.insert("", "end", iid=it["domain"], tags=("now" if it["ok_now"] else "later",),
-                             values=(it["name"], C.pretty(it["phone"]), it["why"],
+                             values=(it["name"], C.pretty(it["phone"]), it["why"], it.get("emails", ""),
                                      ("✓ " if it["ok_now"] else "") + (it["when"] or "")))
         reapply_sort(self.tree)
         st = C.stats_today(self.db)
