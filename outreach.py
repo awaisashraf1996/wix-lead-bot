@@ -1337,9 +1337,33 @@ AUTO_SUBJECT_RE = re.compile(r"out of (the )?office|automatic reply|auto.?reply|
                              r"message|contacting)|we (have )?received your (email|message)", re.I)
 
 
+UNSUB_RE = re.compile(r"^\s*(re:\s*)*(unsubscribe|remove me|stop|opt.?out)\b", re.I)
+
+
+def is_unsubscribe(raw: bytes) -> bool:
+    """'Unsubscribe' emails, including the ones Gmail/Outlook send when someone clicks their
+    Unsubscribe button (those are machine-sent, so they look like auto-replies)."""
+    import email as _email
+    msg = _email.message_from_bytes(raw)
+    if UNSUB_RE.search(msg.get("Subject", "") or ""):
+        return True
+    try:
+        _f, _s, text = _message_text(raw)
+    except Exception:
+        return False
+    body = re.sub(r"\s+", " ", text or "").strip()
+    return len(body) < 200 and bool(re.search(r"\b(unsubscribe|remove me|stop emailing|opt.?out)\b", body, re.I))
+
+
+def is_bounce_mail(frm: str) -> bool:
+    return bool(re.search(r"mailer-daemon|postmaster|mail delivery", frm or "", re.I))
+
+
 def is_auto_reply(raw: bytes) -> bool:
     """Out-of-office and 'thanks, we got your message' robots are not real replies."""
     import email as _email
+    if is_unsubscribe(raw):
+        return False
     msg = _email.message_from_bytes(raw)
     auto = (msg.get("Auto-Submitted") or "").lower()
     if auto and auto != "no":
@@ -1492,9 +1516,18 @@ def inbox_list(db: W.DB, cfg, limit: int = 80, folder: str = "INBOX") -> list[di
             out.append({"uid": uid.group(1) if uid else "", "from": addr.lower(), "name": name or addr,
                         "subject": subject or "(no subject)", "date": d.strftime("%d %b %H:%M") if d else "",
                         "ts": d.timestamp() if d else 0, "unread": "\\Seen" not in meta,
-                        "auto": is_auto_reply(part[1]), "refs": refs,
+                        "auto": is_auto_reply(part[1]) or is_bounce_mail(addr + " " + (name or "")),
+                        "bounce": is_bounce_mail(addr + " " + (name or "")),
+                        "unsub": is_unsubscribe(part[1]), "refs": refs,
                         "lead": lead_for_sender(db, addr, refs)})
         out.sort(key=lambda x: x["ts"], reverse=True)
+        # someone who asked to unsubscribe never gets another email, even before the next inbox check
+        for m in out:
+            if m["unsub"] and m["lead"]:
+                st = (get_outreach(db, m["lead"]) or {}).get("status")
+                if st and st not in ("unsubscribed", "won"):
+                    set_status(db, m["lead"], "unsubscribed")
+                    W.log(f"  UNSUBSCRIBED: {m['lead']} (no more emails)")
         return out
     finally:
         try:
@@ -1595,7 +1628,7 @@ def check_inbox(db: W.DB, cfg, days: int = 30) -> dict:
                 if db.q("SELECT 1 FROM replies WHERE domain=? AND subject=? AND snippet=?",
                         (domain, subject, snippet)):
                     continue                     # already sorted earlier
-                kind = ai.classify(cfg, f"Subject: {subject}\n{text}")
+                kind = "unsubscribe" if is_unsubscribe(raw) else ai.classify(cfg, f"Subject: {subject}\n{text}")
                 db.x("INSERT OR IGNORE INTO replies (domain, from_addr, subject, snippet, kind,"
                      " received_at) VALUES (?,?,?,?,?,?)", (domain, frm, subject, snippet, kind, W.now()))
                 new_status = {"unsubscribe": "unsubscribed", "no": "lost", "later": "later"}.get(kind, "replied")

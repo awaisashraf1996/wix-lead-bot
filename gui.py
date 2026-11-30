@@ -1087,8 +1087,14 @@ class App:
         try:
             if (S.get_secret(self.cfg, "smtp_password") and "Sending emails" not in self.side_jobs
                     and O.daily_limit(self.db, self.cfg) - O.sent_today(self.db) > 0):
-                self.run_job("Sending emails", lambda: (O.auto_followups(self.db, self.cfg),
-                                                        O.send_leftovers(self.db, self.cfg))[1],
+                def work():
+                    try:
+                        O.check_inbox(self.db, self.cfg)
+                    except Exception:
+                        pass
+                    O.auto_followups(self.db, self.cfg)
+                    return O.send_leftovers(self.db, self.cfg)
+                self.run_job("Sending emails", work,
                              after=lambda n: self.toast(f"{n or 0} emails sent", GREEN))
         except Exception:
             pass
@@ -1099,6 +1105,10 @@ class App:
             if (S.get_secret(self.cfg, "smtp_password") and "Sending emails" not in self.side_jobs
                     and O.daily_limit(self.db, self.cfg) - O.sent_today(self.db) > 0):
                 def work():
+                    try:
+                        O.check_inbox(self.db, self.cfg)   # never follow up someone who just replied
+                    except Exception:
+                        pass
                     O.auto_followups(self.db, self.cfg)
                     return O.send_leftovers(self.db, self.cfg)
                 if (O.settings(self.cfg).get("auto_followups", True)
@@ -4340,7 +4350,9 @@ class InboxPage(Page):
                 continue
             tags = (("lead",) if is_lead else ()) + (("unread",) if m["unread"] else ())
             who = m["name"] if m["name"] == m["from"] else f"{m['name']} <{m['from']}>"
-            lead = names.get(m["lead"], m["lead"] or "") + (" (auto-reply)" if m["auto"] and m["lead"] else "")
+            tag = (" (unsubscribed)" if m.get("unsub") else " (bounced)" if m.get("bounce")
+                   else " (auto-reply)" if m["auto"] else "")
+            lead = names.get(m["lead"], m["lead"] or "") + (tag if m["lead"] else "")
             self.tree.insert("", "end", iid=str(i), tags=tags, values=(m["date"], who, m["subject"], lead or "—"))
         n_unread_leads = sum(1 for m in self.items if m["lead"] and not m["auto"] and m["unread"])
         cnt = {"leads": n_leads, "all": len(self.items), "other": len(self.items) - n_leads}
