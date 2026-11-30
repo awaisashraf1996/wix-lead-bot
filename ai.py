@@ -158,25 +158,41 @@ def _try(base, m, key, body, want_json, last):
 # ---------------------------------------------------------------------------
 # Per-business plan + custom email
 # ---------------------------------------------------------------------------
+def _phone_words(sc: dict) -> str:
+    """Scores turned into what a visitor feels (Gemini must not quote numbers)."""
+    perf = (sc or {}).get("performance")
+    if perf is None:
+        return "not tested"
+    if perf < 50:
+        return "slow to open on a phone; many visitors give up before it loads"
+    if perf < 80:
+        return "a little slow on a phone"
+    return "opens quickly on a phone"
+
+
 def _lead_facts(lead: dict, audit_data: dict | None) -> str:
     import audit as A
     import outreach as O
     cat = W.load_categories().get(lead.get("category") or "", {}).get("label", lead.get("category"))
-    findings = A.top_findings(audit_data, 8) or [p for p, _ in O._issue_points(lead)]
+    import calls as C
+    plain = [p for p, _ in O._issue_points(lead)]
+    tech = [f for f in (A.top_findings(audit_data, 8) or []) if not re.search(r"\d+/100", f)]
+    findings = plain + [f for f in tech if f not in plain]
     sc = (audit_data or {}).get("psi", {}).get("scores", {})
     return "\n".join([
-        f"Business name: {lead.get('name') or lead.get('site_name') or 'unknown'}",
+        f"Business name: {C.clean_name(lead)}",
         f"Type of business: {cat}",
         f"Location: {', '.join(x for x in (lead.get('city'), lead.get('region_name')) if x) or 'USA/Canada'}",
         f"Website: {lead.get('final_url') or lead.get('website')}",
         "Website built with: Wix",
         f"Homepage title: {lead.get('title') or ''}",
         f"Description on site: {(lead.get('meta_desc') or '')[:300]}",
-        f"Google mobile scores: {json.dumps(sc) if sc else 'not tested'}",
+        f"Phone experience: {_phone_words(sc)}",
         f"Marketing found on the site: {lead.get('marketing') or 'none'}"
         + (" (they PAY for ads that send visitors to this website: a weak site wastes that ad money)"
            if any(x in (lead.get('marketing') or '') for x in W.ADS_LABELS) else ""),
-        "Problems found:\n- " + "\n- ".join(findings),
+        "Problems found (plain-English ones first; the rest are technical notes to translate or skip):\n- "
+        + "\n- ".join(findings or ["nothing major"]),
     ])
 
 
@@ -194,18 +210,32 @@ fixed written quote before work starts, free support after launch. Portfolio: {s
 Business facts:
 {_lead_facts(lead, audit_data)}
 
+HOW TO TALK ABOUT THE WEBSITE (very important):
+Wix owners chose Wix because they are NOT technical. Talk only about what a customer SEES and DOES on
+the site, in everyday words. Focus on design and getting more calls and bookings:
+- buttons and calls to action: is there a clear "Call now" / "Book now" / "Get a quote" button near the top?
+- the phone experience: text too small, things cut off, hard to tap, slow to open on a phone
+- online booking: can customers book or request a quote without calling?
+- first impression: dated look, old footer year, missing photos of their work, unclear headline about what they do and where
+- trust: reviews, address, opening hours easy to find
+- broken or missing domain: free wixsite.com address, domain not connected, links or pages that don't work
+Translate technical findings into what the owner would notice ("customers searching Google may not find you"),
+and leave out anything you can't say that way. NEVER mention: scores or numbers out of 100, PageSpeed, SEO terms
+(meta, title tags, H1, alt text, schema, indexing, keywords), LCP/CLS, pixels, analytics, DNS, code, plugins.
+
 Write JSON with these keys:
-"angle": one sentence, the single strongest reason THIS business should care (money, customers, trust),
+"angle": one sentence, the single strongest reason THIS business should care (more calls, bookings, trust),
 "package": which package fits and why (one sentence),
-"talking_points": 3-5 short bullet strings for the sales call,
+"talking_points": 3-5 short bullet strings for the sales call, in the same plain, design-focused language,
 "objections": 2-3 likely objections with a one-line answer each, as strings,
-"followup_ideas": 3 strings, one fresh idea for each follow-up email (day 3, 7, 14),
+"followup_ideas": 3 strings, one fresh design-focused idea for each follow-up email (day 3, 7, 14),
 "subject": a cold email subject line, under 7 words, specific to them (e.g. "<Business>: 3 quick website fixes"), no clickbait, no emojis, no ALL CAPS,
-"email": the cold email body. Rules: 70-120 words, plain text, friendly and specific to this
-business, mention 2-3 real problems from the facts in plain English as short bullet lines starting
-with "• " (no jargon like "meta" or "LCP"), one sentence of proof, no prices, no attachments
-mentioned, one clear call to action: a free 15-minute call at {s['calendly']} or reply "yes" for a
-short written plan. Sound like a helpful person, not a marketer. Start with "Hi {{greeting}}," and end with:
+"email": the cold email body. Rules: 70-110 words, plain text, warm and specific to this business.
+Mention the 2-3 most visible problems as short bullet lines starting with "• ", each saying what a
+customer experiences and why it costs them calls or bookings (e.g. "• On a phone, there's no button to
+call or book, so visitors have to hunt for your number."). One sentence of proof, no prices, no
+attachments mentioned, one clear call to action: a free 15-minute call at {s['calendly']} or reply "yes"
+for a short written plan. Sound like a helpful designer, not a marketer. Start with "Hi {{greeting}}," and end with:
 {s['sender_name']}
 {s['company']} · Wix Legend Partner
 {s['website']}

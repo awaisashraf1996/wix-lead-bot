@@ -241,7 +241,9 @@ def ai_script(db: W.DB, cfg, lead: dict) -> dict:
     prompt = f"""You coach {s['sender_name']} from {s['company']} (Wix Legend Partner, about 2,000 websites built in
 8 years, fixed quotes, sites from $350) who is about to phone a small business in North America himself.
 He is polite, calm and short. He introduces himself as "{s['sender_name']} with {s['company']}, a Wix Legend
-Partner" and NEVER says or implies he is calling from Wix. Every line is short, professional and to the point. The goal of the call is ONLY to book a free 15-minute call ({s['calendly']}) or get
+Partner" and NEVER says or implies he is calling from Wix. Every line is short, professional and to the point. Wix owners are not
+technical: talk only about what their customers see and do (call and booking buttons, the phone view, first
+impression, a missing or broken domain), never scores, SEO terms or code. The goal of the call is ONLY to book a free 15-minute call ({s['calendly']}) or get
 permission to email the calendar link. Never pressure. If they ask not to be called, apologise and stop.
 
 Business facts:
