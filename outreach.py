@@ -517,6 +517,40 @@ def new_campaign(db: W.DB, name: str) -> int:
         return cur.lastrowid
 
 
+def campaign_for_today(db: W.DB, name: str, reuse: bool = True) -> int:
+    """Clicking 'Contact' several times in a day adds to today's campaign instead of
+    making a new one each time. Type your own name to start a separate campaign."""
+    init(db)
+    if reuse:
+        today = dt.date.today().isoformat()
+        r = db.q("SELECT id, name FROM campaigns WHERE created_at LIKE ? AND name NOT LIKE 'Marketer:%' "
+                 "AND name != 'Earlier emails' ORDER BY id DESC LIMIT 1", (today + "%",))
+        if r:
+            cid, old = r[0]
+            day = dt.date.today().strftime("%d %b")
+            states = sorted({x.strip() for part in (old, name) for x in part.split("·")[0].split(",")
+                             if x.strip() and day not in x})
+            if states:
+                db.x("UPDATE campaigns SET name=? WHERE id=?", (", ".join(states[:6]) +
+                     (f" +{len(states) - 6}" if len(states) > 6 else "") + f" · {day}", cid))
+            return cid
+    return new_campaign(db, name)
+
+
+def merge_todays_campaigns(db: W.DB) -> None:
+    """One-time tidy-up: today's several campaigns become one."""
+    today = dt.date.today().isoformat()
+    rows = db.q("SELECT id FROM campaigns WHERE created_at LIKE ? AND name NOT LIKE 'Marketer:%' "
+                "AND name != 'Earlier emails' ORDER BY id", (today + "%",))
+    if len(rows) > 1:
+        keep = rows[-1][0]
+        for (cid,) in rows[:-1]:
+            name = db.q("SELECT name FROM campaigns WHERE id=?", (cid,))[0][0]
+            campaign_for_today(db, name)          # adds its states to the kept campaign's name
+            db.x("UPDATE messages SET campaign_id=? WHERE campaign_id=?", (keep, cid))
+            db.x("DELETE FROM campaigns WHERE id=?", (cid,))
+
+
 def tag_campaign(db: W.DB, cid: int, mids) -> None:
     for mid in mids:
         db.x("UPDATE messages SET campaign_id=? WHERE id=? AND campaign_id IS NULL", (cid, mid))

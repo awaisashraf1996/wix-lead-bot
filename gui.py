@@ -384,9 +384,32 @@ def make_tree(parent, cols: list[tuple[str, str, int]], height=12):
     frame = tk.Frame(parent, bg=CARD)
     tree = ttk.Treeview(frame, columns=[c[0] for c in cols], show="headings",
                         height=height, selectmode="extended")
+    try:
+        import tkinter.font as tkfont
+        hf = tkfont.Font(font=ttk.Style().lookup("Treeview.Heading", "font") or F(9, "bold"))
+        measure = lambda t: hf.measure(t + " ▼") + 24
+    except Exception:
+        measure = lambda t: len(t) * 9 + 30
+    base = {}
     for key, label, width in cols:
-        tree.heading(key, text=label, command=lambda k=key: sort_tree(tree, k))
-        tree.column(key, width=width, anchor="w", stretch=key == cols[1][0])
+        need = measure(label)            # heading text (plus the sort arrow) always fits
+        base[key] = (max(width, need), need)
+        tree.heading(key, text=label, anchor="w", command=lambda k=key: sort_tree(tree, k))
+        tree.column(key, width=max(width, need), minwidth=20, anchor="w", stretch=False)
+
+    def fit(e=None):
+        """Share the table's real width between the columns, never squeezing a heading."""
+        total = tree.winfo_width() - 4
+        if total < 100:
+            return
+        want = sum(w for w, _ in base.values())
+        fixed = sum(n for _, n in base.values())
+        extra = max(0, total - fixed)
+        spare = max(1, want - fixed)
+        for k, (w, n) in base.items():
+            tree.column(k, width=int(n + (w - n) * extra / spare) if total < want
+                        else int(w * total / want))
+    tree.bind("<Configure>", fit, add="+")
     vsb = ttk.Scrollbar(frame, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=vsb.set)
     tree.pack(side="left", fill="both", expand=True)
@@ -692,6 +715,12 @@ class App:
                 cid = O.new_campaign(self.db, "Earlier emails")
                 O.tag_campaign(self.db, cid, [r[0] for r in rows])
             self.db.set_kv("campaigns_v1", "1")
+        if not self.db.get_kv("campaigns_merge_v1", ""):
+            try:
+                O.merge_todays_campaigns(self.db)
+            except Exception:
+                pass
+            self.db.set_kv("campaigns_merge_v1", "1")
         O.ON_WON = self._won_to_site
         self.root.after(4000, self.website_tick)
         self.root.after(90 * 1000, self.autopilot_tick)
@@ -783,7 +812,8 @@ class App:
                 self.db.set_kv("autopilot_last", dt.date.today().isoformat())
             key = S.get_secret(self.cfg, "psi_key")
 
-            cid = O.new_campaign(self.db, cname.get().strip() or default)
+            typed = cname.get().strip()
+            cid = O.campaign_for_today(self.db, typed or default, reuse=(not typed or typed == default))
 
             def done(res):
                 if not res:
