@@ -3650,6 +3650,16 @@ class CallsPage(Page):
         self.h_time.pack(fill="x", pady=(6, 0))
         self.h_info = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), anchor="w", justify="left")
         self.h_info.pack(fill="x", pady=(6, 0))
+        # your own number, big, so you can read it out on the call
+        mine = tk.Frame(r, bg=ACTIVE, highlightthickness=1, highlightbackground=TEAL)
+        mine.pack(fill="x", pady=(10, 0))
+        tk.Label(mine, text="MY NUMBER", bg=ACTIVE, fg=ACCENT_TXT, font=F(9, "bold")).pack(
+            side="left", padx=(14, 10), pady=8)
+        self.my_num = tk.Label(mine, text="", bg=ACTIVE, fg=TEXT, font=F(22, "bold"))
+        self.my_num.pack(side="left", pady=4)
+        Btn(mine, text="📋  Copy", command=lambda: (self.app.root.clipboard_clear(),
+                                                   self.app.root.clipboard_append(self.my_num.cget("text")),
+                                                   self.app.toast("Your number is copied"))).pack(side="right", padx=8)
 
         # log the call (bottom)
         log = tk.Frame(r, bg=SOFT, highlightthickness=1, highlightbackground=BORDER)
@@ -3690,6 +3700,11 @@ class CallsPage(Page):
 
     # ---------- list ----------
     def refresh(self, select=None, **kw):
+        d = re.sub(r"\D", "", O.settings(self.app.cfg).get("phone") or "")[-10:]
+        if len(d) == 10:
+            self.my_num.config(text=f"({d[:3]}) {d[3:6]}-{d[6:]}")
+        else:
+            self.my_num.config(text="add it in Settings > Email design")
         self.fill(select)
 
     def fill(self, select=None):
