@@ -324,6 +324,13 @@ class Btn(tk.Canvas):
         return super().cget(key)
 
 
+def lim_txt(db, cfg, sep="/"):
+    """'/25' normally, ' (no limit)' when you've switched the limit off."""
+    if O.settings(cfg).get("no_limit"):
+        return " (no limit)"
+    return f"{sep}{O.daily_limit(db, cfg)}"
+
+
 def card(parent, title: str | None = None, sub: str | None = None, pad=14):
     outer = tk.Frame(parent, bg=CARD, highlightthickness=1, highlightbackground=BORDER,
                      highlightcolor=BORDER)
@@ -1708,7 +1715,7 @@ class DashboardPage(Page):
         hour = dt.datetime.now().hour
         part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
         self.hello.config(text=f"Good {part}, {(s.get('sender_name') or 'there').split()[0]}")
-        self.today.config(text=(f"✉  Sent today {c['_sent_today']} of {O.daily_limit(db, self.app.cfg)}     "
+        self.today.config(text=(f"✉  Sent today {c['_sent_today']}{lim_txt(db, self.app.cfg, ' of ')}     "
                                 f"✎  {c['_drafts']} drafts to check     ✓  {c['_approved']} approved     "
                                 f"↩  {c['replied']} replies to answer"))
         status = {d: st for d, st in db.q("SELECT domain, status FROM outreach")}
@@ -3047,6 +3054,7 @@ class OutreachPage(Page):
         tk.Label(head, text="Email", bg=CARD, fg=TEXT, font=F(12, "bold")).pack(side="left")
         tools = tk.Frame(head, bg=CARD)
         tools.pack(side="right")
+        Btn(tools, text="⧉  Open in window", command=self.pop_email).pack(side="left", padx=(0, 6))
         Btn(tools, text="👁  Preview", command=self.preview).pack(side="left")
         Btn(tools, text="📎  Attach", command=self.attach).pack(side="left", padx=6)
         Btn(tools, text="👤  Profile", command=self.profile).pack(side="left")
@@ -3100,7 +3108,7 @@ class OutreachPage(Page):
         hrs = "" if not s["business_hours_only"] else ("   ·   sending now: yes" if O.in_business_hours()
                                                        else "   ·   outside US business hours, approved emails wait")
         self.summary.config(text=f"Drafts: {c['_drafts']}   ·   Approved: {c['_approved']}   ·   "
-                                 f"Sent today: {c['_sent_today']}/{O.daily_limit(self.db, self.app.cfg)}{hrs}")
+                                 f"Sent today: {c['_sent_today']}{lim_txt(self.db, self.app.cfg, '/')}{hrs}")
         self.update_tab_counts()
         problems = []
         if not S.get_secret(self.app.cfg, "smtp_password"):
@@ -3491,6 +3499,67 @@ class OutreachPage(Page):
         self.app.run_job("Gemini emails", lambda: O.ai_draft_many(self.db, self.app.cfg, psi_key=key),
                          after=lambda n: (self.filter.set("draft"), self.refresh()))
 
+    def pop_email(self):
+        """The selected email in its own big window: edit, approve or send from there."""
+        if not self.cur:
+            return
+        self.save(quiet=True)
+        m = self.cur
+        editable = m["status"] in ("draft", "approved", "failed")
+        win = tk.Toplevel(self.app.root)
+        win.title(f"Email · {self.names.get(m['domain'], m['domain'])}")
+        win.configure(bg=BG)
+        win.geometry("900x760")
+        c = card(win, pad=18)
+        c.pack(fill="both", expand=True, padx=14, pady=14)
+        r = c.inner
+        tk.Label(r, text=self.names.get(m["domain"], m["domain"]), bg=CARD, fg=TEXT, font=F(15, "bold")).pack(anchor="w")
+        to_v, sub_v = tk.StringVar(value=m["to_addr"]), tk.StringVar(value=m["subject"])
+        for lab, var in (("To", to_v), ("Subject", sub_v)):
+            row = tk.Frame(r, bg=CARD)
+            row.pack(fill="x", pady=(10, 0))
+            tk.Label(row, text=lab, bg=CARD, fg=MUTED, width=8, anchor="w").pack(side="left")
+            e = ttk.Entry(row, textvariable=var, font=F(11))
+            e.pack(side="left", fill="x", expand=True)
+            if not editable:
+                e.state(["readonly"])
+        bar = tk.Frame(r, bg=CARD)
+        bar.pack(side="bottom", fill="x", pady=(12, 0))
+        body = tk.Text(r, wrap="word", font=F(12), relief="flat", padx=16, pady=14, spacing1=2, spacing3=4,
+                       highlightthickness=1, highlightbackground=BORDER)
+        body.pack(fill="both", expand=True, pady=(12, 0))
+        body.insert("1.0", m["body"])
+        if not editable:
+            body.config(state="disabled")
+
+        def store():
+            if editable:
+                O.update_message(self.db, m["id"], to_addr=to_v.get().strip(), subject=sub_v.get().strip(),
+                                 body=body.get("1.0", "end").rstrip())
+
+        def act(kind):
+            store()
+            win.destroy()
+            self.refresh(select=m["id"])
+            if kind == "approve":
+                O.update_message(self.db, m["id"], status="approved", approved_at=W.now())
+                self.refresh(select=m["id"])
+                self.app.toast("Approved", GREEN)
+            elif kind == "send":
+                self.send_now()
+            elif kind == "preview":
+                self.preview()
+
+        if editable:
+            Btn(bar, text="💾  Save", command=lambda: (store(), self.app.toast("Saved"))).pack(side="left")
+            Btn(bar, text="👁  Preview", command=lambda: act("preview")).pack(side="left", padx=6)
+            Btn(bar, text="📤  Send now", style="Primary.TButton", command=lambda: act("send")).pack(side="right")
+            if m["status"] in ("draft", "failed"):
+                Btn(bar, text="✓  Approve", style="Dark.TButton", command=lambda: act("approve")).pack(side="right", padx=6)
+        Btn(bar, text="Close", command=lambda: (store(), win.destroy(), self.refresh(select=m["id"]))).pack(
+            side="right", padx=6)
+        win.protocol("WM_DELETE_WINDOW", lambda: (store(), win.destroy(), self.refresh(select=m["id"])))
+
     def preview(self):
         if not self.cur:
             return
@@ -3642,6 +3711,7 @@ class CallsPage(Page):
         self.h_name.pack(side="left")
         tools = tk.Frame(head, bg=CARD)
         tools.pack(side="right")
+        Btn(tools, text="⧉  Pop out", command=self.pop_script).pack(side="left", padx=(0, 6))
         Btn(tools, text="↻  New script", command=lambda: self.load_script(refresh=True)).pack(side="left")
         Btn(tools, text="👤  Profile", command=self.profile).pack(side="left", padx=6)
         Btn(tools, text="Website", command=lambda: self.lead and open_url(
@@ -3812,6 +3882,7 @@ class CallsPage(Page):
         threading.Thread(target=work, daemon=True).start()
 
     def show_script(self, sc, src):
+        self.app.root.after(50, self._fill_pop)
         t = self.script
         t.config(state="normal")
         t.delete("1.0", "end")
@@ -3825,6 +3896,62 @@ class CallsPage(Page):
             t.insert("end", body + "\n", "b")
         t.config(state="disabled")
         t.yview_moveto(0)
+
+    def pop_script(self):
+        """The script in a big window you can put beside your phone; it follows the lead you pick."""
+        if getattr(self, "_pop", None) and self._pop.winfo_exists():
+            self._pop.lift()
+            return self._fill_pop()
+        win = self._pop = tk.Toplevel(self.app.root)
+        win.title("Call script")
+        win.configure(bg=BG)
+        win.geometry("760x860")
+        top = tk.Frame(win, bg=NAVY)
+        top.pack(fill="x")
+        self._pop_name = tk.Label(top, bg=NAVY, fg="white", font=F(16, "bold"), anchor="w")
+        self._pop_name.pack(fill="x", padx=18, pady=(14, 0))
+        self._pop_phone = tk.Label(top, bg=NAVY, fg="#7FD3E6", font=F(20, "bold"), anchor="w")
+        self._pop_phone.pack(fill="x", padx=18)
+        self._pop_mine = tk.Label(top, bg=NAVY, fg="#AFC0CF", font=F(11), anchor="w")
+        self._pop_mine.pack(fill="x", padx=18, pady=(0, 12))
+        ctl = tk.Frame(win, bg=BG)
+        ctl.pack(fill="x", padx=14, pady=(10, 0))
+        self._pop_top = tk.BooleanVar(value=True)
+        ttk.Checkbutton(ctl, text="Keep on top", variable=self._pop_top,
+                        command=lambda: win.attributes("-topmost", self._pop_top.get())).pack(side="left")
+        self._pop_size = tk.IntVar(value=13)
+
+        def size(d):
+            self._pop_size.set(max(10, min(22, self._pop_size.get() + d)))
+            self._fill_pop()
+        Btn(ctl, text="A+", command=lambda: size(1)).pack(side="right")
+        Btn(ctl, text="A−", command=lambda: size(-1)).pack(side="right", padx=6)
+        self._pop_text = tk.Text(win, wrap="word", relief="flat", padx=22, pady=16, spacing1=3, spacing3=4,
+                                 highlightthickness=1, highlightbackground=BORDER, bg=CARD)
+        self._pop_text.pack(fill="both", expand=True, padx=14, pady=14)
+        win.attributes("-topmost", True)
+        self._fill_pop()
+
+    def _fill_pop(self):
+        w = getattr(self, "_pop", None)
+        if not (w and w.winfo_exists() and self.lead):
+            return
+        t, n = self._pop_text, self._pop_size.get()
+        t.tag_configure("h", font=F(n - 2, "bold"), foreground=TEAL, spacing1=14)
+        t.tag_configure("b", font=F(n))
+        self._pop_name.config(text=C.clean_name(self.lead))
+        self._pop_phone.config(text="☎  " + self.phone_v.get())
+        self._pop_mine.config(text="My number: " + self.my_num.cget("text"))
+        r = self.db.q("SELECT data FROM call_scripts WHERE domain=?", (self.lead["domain"],))
+        t.config(state="normal")
+        t.delete("1.0", "end")
+        if r:
+            for h, body in C.script_text(json.loads(r[0][0])):
+                t.insert("end", h.upper() + "\n", "h")
+                t.insert("end", body + "\n", "b")
+        else:
+            t.insert("end", "Writing the script…", "b")
+        t.config(state="disabled")
 
     def write_scripts(self):
         doms = list(self.rows)[:20]
@@ -4376,6 +4503,11 @@ class SettingsPage(Page):
             v = self.vars[key] = tk.StringVar()
             ttk.Spinbox(f, from_=lo, to=hi, textvariable=v, width=8).grid(row=r, column=1, sticky="w")
             r += 1
+        self.nolimit = tk.BooleanVar(value=False)
+        ttk.Checkbutton(f, text="No daily limit: send everything I approve (your mailbox's own limit still "
+                        "applies, e.g. Hostinger Business Starter: 1,000 a day)", variable=self.nolimit).grid(
+            row=r, column=1, columnspan=2, sticky="w", pady=4)
+        r += 1
         self.warm = tk.BooleanVar(value=True)
         ttk.Checkbutton(f, text="Warm up: start at 25 a day and add 5 each day up to 'Emails per day' "
                         "(drops back to 25 if many emails bounce)", variable=self.warm).grid(
@@ -4665,6 +4797,7 @@ class SettingsPage(Page):
         self.addr.insert("1.0", s["postal_address"])
         self.bh.set(bool(s["business_hours_only"]))
         self.warm.set(bool(s.get("warmup", True)))
+        self.nolimit.set(bool(s.get("no_limit")))
         has = bool(S.get_secret(self.app.cfg, "smtp_password"))
         self.pwstate.config(text="saved (encrypted)" if has else "not set", fg=GREEN if has else RED)
         self.apppw.set("")
@@ -4918,6 +5051,7 @@ class SettingsPage(Page):
         s["postal_address"] = self.addr.get("1.0", "end").strip()
         s["business_hours_only"] = self.bh.get()
         s["warmup"] = self.warm.get()
+        s["no_limit"] = self.nolimit.get()
         if s["delay_max"] < s["delay_min"]:
             s["delay_max"] = s["delay_min"]
         self.app.cfg.save()

@@ -72,6 +72,7 @@ DEFAULTS = {
     "whatsapp": "+92 315 5444281",
     "phone": "+1 310 565 3789",
     "wp_move_offer": "",
+    "no_limit": False,
     "proof_line": "Wix Legend Partner · About 2,000 projects in 8 years · 24/7 support · Fixed written quote",
     "portfolio_url": "https://nadevelopers.com/portfolio",
     "offer": "Black Friday: free logo design with every new website order until December 1.",
@@ -585,7 +586,7 @@ def contact_leads(db: W.DB, cfg, domains: list[str], use_ai: bool, approve: bool
     if use_ai:
         # Gemini writes about one a minute and the free plan allows a few hundred a day:
         # write what the next sends need now, keep the rest in a queue for later days.
-        cap = max(25, daily_limit(db, cfg) * 2)
+        cap = min(80, max(25, daily_limit(db, cfg) * 2))   # Gemini free tier: keep batches sane
         later = [r["domain"] for r in todo[cap:]]
         todo = todo[:cap]
         if later:
@@ -750,6 +751,8 @@ def daily_limit(db: W.DB, cfg) -> int:
     """Today's sending limit. With warm-up on, it starts at 25 and rises by 5 each day
     you send, up to your 'Emails per day' setting; too many bounces send it back to 25."""
     s = settings(cfg)
+    if s.get("no_limit"):
+        return 100000          # your choice: only your mailbox's own limit applies
     target = max(1, int(s["daily_limit"]))
     if not s.get("warmup", True) or target <= WARMUP_START:
         return target
