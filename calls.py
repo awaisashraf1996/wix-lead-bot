@@ -30,6 +30,7 @@ OUTCOMES = [
     ("booked", "Booked a meeting"),
     ("not_interested", "Not interested"),
     ("wrong_number", "Wrong number"),
+    ("closed", "Business closed"),
     ("do_not_call", "Don't call again"),
 ]
 OUTCOME_LABELS = dict(OUTCOMES)
@@ -200,13 +201,13 @@ def free_site_script(db: W.DB, cfg, lead: dict) -> dict:
         ],
         "value": "Getting it back on your own .com is quick, and customers trust a proper web address much more.",
         "questions": [
-            "Is the business still open? (If closed: thank them, mark Not interested.)",
+            "Is the business still open? (If closed: thank them, mark Business closed.)",
             "Did you have a paid Wix plan before, or has it always been free?",
             "Are you planning to reopen or upgrade the Wix plan, or is the cost the problem?",
             "Do you still own your domain name, or did it lapse too?",
         ],
         "objections": [
-            ["We closed the business.", "Sorry to hear that, and thanks for telling me. All the best. (Mark Not interested.)"],
+            ["We closed the business.", "Sorry to hear that, and thanks for telling me. All the best. (Mark Business closed.)"],
             ["We're reopening soon.", "Great news. When you're ready, we can get the site live again on your own "
              "domain within a few days. Shall I check back with you in a few weeks?"],
             ["Wix is too expensive.", f"That's exactly why I called. Instead of paying Wix every month, {move}. "
@@ -350,7 +351,7 @@ def call_list(db: W.DB, limit: int = 300) -> list[dict]:
         prio, why = 0, ""
         if lead["domain"] in last:
             outcome, at, cb, n = last[lead["domain"]]
-            if outcome in ("not_interested", "wrong_number", "do_not_call", "booked"):
+            if outcome in ("not_interested", "wrong_number", "do_not_call", "booked", "closed"):
                 continue
             if outcome == "call_back":
                 if cb and cb > today:
@@ -445,6 +446,11 @@ def log_call(db: W.DB, cfg, lead: dict, phone: str, outcome: str, notes: str = "
     elif outcome == "not_interested":
         O.set_status(db, dom, "lost", **fields)
         done.append("Moved to Lost; no more emails")
+    elif outcome == "closed":
+        O.set_status(db, dom, "lost", **fields)
+        db.x("UPDATE messages SET status='cancelled', error='business closed' "
+             "WHERE domain=? AND status IN ('draft','approved','failed')", (dom,))
+        done.append("Marked closed: no more calls or emails")
     elif outcome == "do_not_call":
         O.set_status(db, dom, "do_not_contact", **fields)
         done.append("Marked Do not contact (no calls or emails)")

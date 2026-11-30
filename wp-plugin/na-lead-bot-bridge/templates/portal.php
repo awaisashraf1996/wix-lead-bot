@@ -104,7 +104,7 @@ const CFG = <?php echo wp_json_encode($nalb_cfg); ?>;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const OUT = [['no_answer','No answer'],['voicemail','Left voicemail'],['gatekeeper','Spoke to staff'],['call_back','Call back later'],
-  ['interested','Interested'],['booked','Booked a meeting'],['not_interested','Not interested'],['wrong_number','Wrong number'],['do_not_call',"Don't call again"]];
+  ['interested','Interested'],['booked','Booked a meeting'],['not_interested','Not interested'],['wrong_number','Wrong number'],['closed','Business closed'],['do_not_call',"Don't call again"]];
 const OUTL = Object.fromEntries(OUT);
 let state = {page:1, cur:null, lead:null, tab:'details'};
 

@@ -385,7 +385,7 @@ function nalb_m_call(WP_REST_Request $req) {
 	if (!nalb_lead_row($d)) {
 		return new WP_Error('nalb_404', 'Lead not found', array('status' => 404));
 	}
-	$ok = array('no_answer', 'voicemail', 'gatekeeper', 'call_back', 'interested', 'booked', 'not_interested', 'wrong_number', 'do_not_call');
+	$ok = array('no_answer', 'voicemail', 'gatekeeper', 'call_back', 'interested', 'booked', 'not_interested', 'wrong_number', 'closed', 'do_not_call');
 	$out = sanitize_key($p['outcome'] ?? '');
 	if (!in_array($out, $ok, true)) {
 		return new WP_Error('nalb_outcome', 'Pick how the call went.', array('status' => 400));
