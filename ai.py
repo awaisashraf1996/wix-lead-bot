@@ -345,3 +345,51 @@ def mockup_prompt(lead: dict, audit_data: dict | None = None, plan: dict | None 
         lines += ["", f"Main selling point to make obvious: {plan['angle']}"]
     lines += ["", "Keep all text in English, spelled correctly, and don't invent awards or fake claims."]
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Follow-ups written from your notes
+# ---------------------------------------------------------------------------
+STEP_CONTEXT = {2: "a first follow-up, 3 days after the first email",
+                3: "a second follow-up, about a week after the first email",
+                4: "a last, friendly follow-up, two weeks after the first email",
+                5: "a check-back email, a couple of months after they said 'not now'"}
+
+
+def followup_email(db, cfg, lead: dict, notes: str, situation: str, step: int = 0) -> dict:
+    """{'subject', 'body'}: a follow-up that picks up from what you noted (calls, replies, notes)."""
+    import outreach as O
+    s = O.settings(cfg)
+    sent = db.q("SELECT subject, body FROM messages WHERE domain=? AND status='sent' ORDER BY id DESC LIMIT 1",
+                (lead["domain"],))
+    last = (f"Subject: {sent[0][0]}\n{(sent[0][1] or '')[:900]}" if sent else "none")
+    prompt = f"""You write a short follow-up email for {s['sender_name']} at {s['company']}, a Wix Legend Partner
+web design studio, to a small business owner in the USA/Canada.
+
+Situation: {situation or STEP_CONTEXT.get(step, 'a follow-up')}
+
+Business facts:
+{_lead_facts(lead, None)}
+
+Our private notes about this lead, newest last (calls, replies, what they told us). Use them to make the email
+feel personal and to pick up exactly where things were left; never quote them word for word, never mention
+"notes" or a "system", and don't mention a phone call unless the notes say one happened:
+{notes.strip() or 'none'}
+
+Last email we sent:
+{last}
+
+Rules: 50-100 words, plain text, warm, human, to the point. Wix owners are not technical: talk about what their
+customers see and do (call/book buttons, the phone view, first impression, a missing or broken domain), never
+scores or SEO terms. Don't repeat the last email; add one new useful point or answer what they raised.
+One clear call to action: a free 15-minute call at {s['calendly']} (or reply). No prices unless the notes say they
+asked. Start with "Hi {{greeting}}," and end with:
+{s['sender_name']}
+{s['company']} · Wix Legend Partner
+{s['website']}
+
+Reply ONLY with JSON: {{"subject": "under 7 words, specific", "body": "the email"}}"""
+    out = ask(cfg, prompt, temperature=0.6)
+    if not isinstance(out, dict) or not out.get("body"):
+        raise RuntimeError("Gemini's answer was missing the email.")
+    return {"subject": (out.get("subject") or "").strip(), "body": out["body"].strip()}

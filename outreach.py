@@ -293,7 +293,11 @@ def testimonial_for(domain: str, s: dict) -> tuple[str, str] | None:
 
 def _fill(text: str, lead: dict, s: dict) -> str:
     pts = _issue_points(lead)
-    name = (lead.get("name") or lead.get("site_name") or "").strip()
+    import calls as C
+    name = C.clean_name({**lead, "name": lead.get("name") or lead.get("site_name") or ""}) \
+        if (lead.get("name") or lead.get("site_name")) else ""
+    if name == lead.get("domain"):
+        name = ""
     site = (lead.get("final_url") or lead.get("website") or lead.get("domain") or "")
     site = re.sub(r"^https?://(www\.)?", "", site).rstrip("/")
     cat = W.load_categories().get(lead.get("category") or "", {})
@@ -797,6 +801,22 @@ def counts(db: W.DB) -> dict:
 # ---------------------------------------------------------------------------
 # Follow-ups
 # ---------------------------------------------------------------------------
+def _personal(db: W.DB, cfg, lead: dict, step: int) -> dict:
+    """When you've added notes on a lead (calls, replies, your own notes) and Gemini is set up,
+    the follow-up is written from those notes. Otherwise the normal template is used."""
+    import ai
+    notes = ((get_outreach(db, lead["domain"]) or {}).get("notes") or "").strip()
+    if not notes or not ai.enabled(cfg):
+        return {}
+    try:
+        e = ai.followup_email(db, cfg, lead, notes, "", step)
+        subj = templates(cfg)[step][0] if step in (2, 3, 4) else e["subject"]   # same thread
+        return {"subject": _fill(subj, lead, settings(cfg)), "body": e["body"]}
+    except Exception as ex:
+        W.log(f"  Personal follow-up for {lead['domain']} failed ({ex}); using the template.")
+        return {}
+
+
 def create_due_followups(db: W.DB, cfg) -> int:
     init(db)
     s = settings(cfg)
@@ -811,13 +831,13 @@ def create_due_followups(db: W.DB, cfg) -> int:
             continue          # all emails sent: handled below after a grace period
         due = dt.datetime.fromisoformat(first) + dt.timedelta(days=days[step])
         if now >= due and domain in leads:
-            if make_draft(db, cfg, leads[domain], step + 1, to_addr):
+            if make_draft(db, cfg, leads[domain], step + 1, to_addr, **_personal(db, cfg, leads[domain], step + 1)):
                 n += 1
     # "not now" leads: a friendly check-back email after ~75 days
     for domain, due, to_addr in db.q("SELECT domain, next_due_at, to_addr FROM outreach"
                                      " WHERE status='later' AND next_due_at IS NOT NULL"):
         if due and dt.date.today().isoformat() >= due[:10] and domain in leads:
-            if make_draft(db, cfg, leads[domain], 5, to_addr):
+            if make_draft(db, cfg, leads[domain], 5, to_addr, **_personal(db, cfg, leads[domain], 5)):
                 n += 1
                 db.x("UPDATE outreach SET next_due_at=NULL WHERE domain=?", (domain,))
     # leads that had all their emails and still no answer after the last one

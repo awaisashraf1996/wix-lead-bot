@@ -417,6 +417,16 @@ def followup_draft(db: W.DB, cfg, lead: dict, outcome: str) -> int | None:
     if outcome not in FOLLOWUP:
         return None
     s = O.settings(cfg)
+    import ai
+    if ai.enabled(cfg):
+        notes = ((O.get_outreach(db, lead["domain"]) or {}).get("notes") or "")
+        try:
+            e = ai.followup_email(db, cfg, lead, notes, f"right after a phone call; outcome: "
+                                  f"{OUTCOME_LABELS.get(outcome, outcome)}. Follow up on that call.", 0)
+            return O.make_draft(db, cfg, lead, 0, subject=e["subject"] or FOLLOWUP[outcome][0].format(
+                name=clean_name(lead)), body=e["body"])
+        except Exception as ex:
+            W.log(f"  Gemini follow-up failed ({ex}); using the template.")
     subj, body = FOLLOWUP[outcome]
     v = {"me": s["sender_name"], "co": s["company"], "site": lead["domain"], "calendly": s["calendly"],
          "phone": s.get("phone") or "",

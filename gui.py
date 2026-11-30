@@ -409,6 +409,20 @@ def sort_tree(tree, col):
     for i, (_, k) in enumerate(rows):
         tree.move(k, "", i)
     tree._rev = {**getattr(tree, "_rev", {}), col: not rev}
+    tree._sorted = (col, rev)
+    for c in tree["columns"]:          # show which column is sorted
+        t = tree.heading(c, "text").rstrip(" ▲▼")
+        tree.heading(c, text=t + ((" ▼" if rev else " ▲") if c == col else ""))
+
+
+def reapply_sort(tree):
+    """Keep the order you picked after the list is refreshed."""
+    srt = getattr(tree, "_sorted", None)
+    if not srt:
+        return
+    col, rev = srt
+    tree._rev = {**getattr(tree, "_rev", {}), col: rev}
+    sort_tree(tree, col)
 
 
 def short_label(label: str) -> str:
@@ -2394,6 +2408,7 @@ class LeadsPage(Page):
             b.bind("<Button-1>", lambda e, k=k: (self.flevel.set(W.LEVELS[k][0]), self.fill()))
         tk.Label(self.legend, text=f"   showing {len(self.records):,}", bg=BG, fg=MUTED,
                  font=F(9)).pack(side="left")
+        reapply_sort(self.tree)
 
     def on_select(self, e=None):
         self._sel_changed()
@@ -3240,6 +3255,7 @@ class OutreachPage(Page):
                 if m["status"] == "failed" else
                 ["Again", "First", "Follow-up 1", "Follow-up 2", "Last"][m["step"]] if m["step"] <= 4 else "Check-back",
                 (m["sent_at"] or m["created_at"] or "")[:16].replace("T", " ")))
+        reapply_sort(self.tree)
         kids = self.tree.get_children()
         sel = str(select) if select and self.tree.exists(str(select)) else (kids[0] if kids else None)
         if sel:
@@ -3853,6 +3869,7 @@ class CallsPage(Page):
             self.tree.insert("", "end", iid=it["domain"], tags=("now" if it["ok_now"] else "later",),
                              values=(it["name"], C.pretty(it["phone"]), it["why"],
                                      ("✓ " if it["ok_now"] else "") + (it["when"] or "")))
+        reapply_sort(self.tree)
         st = C.stats_today(self.db)
         self.stats.config(text=f"To call: {len(self.rows)}   ·   Today: {st['calls']} calls, "
                                f"{st['talked']} conversations, {st['booked']} interested or booked")
