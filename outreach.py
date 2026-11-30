@@ -1610,7 +1610,8 @@ TASK_LABELS = {"review": "Ask for a Google review", "care_plan": "Offer the mont
                "viewed": "🔥 Opened their free review, follow up today",
                "inquiry": "New inquiry from your website, reply",
                "call_back": "📞 Call back today (they asked)",
-               "inbound": "☎ Ava took a call"}
+               "inbound": "☎ Ava took a call",
+               "dm_check": "💬 Check for a reply to your Instagram/Facebook message"}
 
 
 def due_tasks(db: W.DB) -> list[tuple]:

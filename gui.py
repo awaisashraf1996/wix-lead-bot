@@ -25,6 +25,7 @@ import calls as C
 import team as T
 import importer as IM
 import voice as V
+import social as SO
 import outreach as O
 import security as S
 import updater as U
@@ -935,6 +936,51 @@ class App:
                 p.preview()
         except Exception as e:
             self.toast(f"Preview failed: {e}")
+
+    def social_dialog(self, lead):
+        """Write a short message, copy it, open their Instagram/Facebook chat. You press Send."""
+        nets = SO.links(lead)
+        if not nets:
+            return messagebox.showinfo("Message", "No Instagram or Facebook page found for this lead.")
+        win = tk.Toplevel(self.root)
+        win.title(f"Message {C.clean_name(lead)}")
+        win.configure(bg=BG)
+        win.geometry("720x520")
+        win.transient(self.root)
+        c = card(win, pad=18)
+        c.pack(fill="both", expand=True, padx=12, pady=12)
+        r = c.inner
+        tk.Label(r, text=f"Message {C.clean_name(lead)}", bg=CARD, fg=TEXT, font=F(14, "bold")).pack(anchor="w")
+        tk.Label(r, text="Edit if you like, then click a button: the message is copied and their chat opens. "
+                         "Paste it (Ctrl+V) and press Send yourself.", bg=CARD, fg=MUTED, font=F(9),
+                 wraplength=560, justify="left").pack(anchor="w", pady=(2, 10))
+        first = next(iter(nets))
+        t = tk.Text(r, wrap="word", font=F(11), height=10, relief="flat", padx=12, pady=10,
+                    highlightthickness=1, highlightbackground=BORDER)
+        t.pack(fill="both", expand=True)
+        t.insert("1.0", SO.message(self.db, self.cfg, lead, first))
+        info = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w")
+        info.pack(fill="x", pady=(8, 0))
+        done = [s_ for s_ in nets if SO.sent_before(self.db, lead, s_)]
+        if done:
+            info.config(text="Already messaged on " + ", ".join(SO.NETWORKS[d] for d in done)
+                        + ". Wait for a reply before messaging again.", fg=AMBER)
+        b = tk.Frame(r, bg=CARD)
+        b.pack(fill="x", pady=(12, 0))
+
+        def go(net):
+            msg = t.get("1.0", "end").strip()
+            self.root.clipboard_clear()
+            self.root.clipboard_append(msg)
+            open_url(SO.chat_url(net, nets[net]))
+            SO.log(self.db, self.cfg, lead, net)
+            self.toast(f"Copied. {SO.NETWORKS[net]} is opening: paste the message and press Send.", GREEN)
+            win.destroy()
+        icons = {"instagram": "📷", "facebook": "👍"}
+        for net in nets:
+            Btn(b, text=f"{icons[net]}  Copy and open {SO.NETWORKS[net]}", style="Primary.TButton",
+                command=lambda n=net: go(n)).pack(side="left", padx=(0, 8))
+        Btn(b, text="Cancel", command=win.destroy).pack(side="right")
 
     def show_ava_call(self, key):
         text = self.db.get_kv(f"ava_call:{key}", "") or "No details saved for this call."
@@ -2557,6 +2603,8 @@ class Profile:
                    command=lambda: self.app.contact_dialog([lead["domain"]])).pack(side="left")
         Btn(acts, text="Website",
                    command=lambda: open_url(lead.get("final_url") or lead.get("website"))).pack(side="left", padx=6)
+        if SO.links(lead):
+            Btn(acts, text="💬  Message", command=lambda: self.app.social_dialog(lead)).pack(side="left", padx=(0, 6))
         if C.phones(lead):
             Btn(acts, text="📞  Call", style="Dark.TButton",
                 command=lambda: self.app.show("calls", select=lead["domain"])).pack(side="left", padx=(0, 6))
@@ -3711,6 +3759,8 @@ class CallsPage(Page):
         self.h_name.pack(side="left")
         tools = tk.Frame(head, bg=CARD)
         tools.pack(side="right")
+        Btn(tools, text="💬  Message", command=lambda: self.lead and self.app.social_dialog(self.lead)).pack(
+            side="left", padx=(0, 6))
         Btn(tools, text="⧉  Pop out", command=self.pop_script).pack(side="left", padx=(0, 6))
         Btn(tools, text="↻  New script", command=lambda: self.load_script(refresh=True)).pack(side="left")
         Btn(tools, text="👤  Profile", command=self.profile).pack(side="left", padx=6)
