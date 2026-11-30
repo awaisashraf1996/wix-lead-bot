@@ -70,6 +70,7 @@ DEFAULTS = {
     "warmup": True,
     "email_theme": "light",
     "whatsapp": "+92 315 5444281",
+    "phone": "+1 310 565 3789",
     "proof_line": "Wix Legend Partner · About 2,000 projects in 8 years · 24/7 support · Fixed written quote",
     "portfolio_url": "https://nadevelopers.com/portfolio",
     "offer": "Black Friday: free logo design with every new website order until December 1.",

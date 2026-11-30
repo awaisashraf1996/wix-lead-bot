@@ -200,6 +200,11 @@ def _signature(sig_lines: list[str], s: dict) -> str:
     if email:
         lines.append(f'<a href="mailto:{html.escape(email)}" style="{a}">{html.escape(email)}</a>')
     contact2 = []
+    ph = (s.get("phone") or "").strip()
+    if ph:
+        d = re.sub(r"\D", "", ph)
+        pretty = f"({d[-10:-7]}) {d[-7:-4]}-{d[-4:]}" if len(d) >= 10 else ph
+        contact2.append(f'Call <a href="tel:+{d}" style="{a};font-weight:600">{html.escape(pretty)}</a>')
     if wa and (s.get("whatsapp_show_number") is True):
         contact2.append(f'WhatsApp <a href="{html.escape(wa_link)}" style="{a}">{html.escape(wa)}</a>')
     elif wa:

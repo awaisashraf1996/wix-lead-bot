@@ -17,6 +17,9 @@ $biz = (string) ($d['business'] ?? get_the_title());
 $site = (string) ($d['domain'] ?? '');
 $cal = (string) ($d['calendly'] ?? 'https://calendly.com/na-developers');
 $wa = (string) ($d['whatsapp_link'] ?? '');
+$phone = (string) (($d['phone'] ?? '') ?: get_option('nalb_phone', ''));
+$phone_d = preg_replace('/\D/', '', $phone);
+$phone_pretty = strlen($phone_d) >= 10 ? '(' . substr($phone_d, -10, 3) . ') ' . substr($phone_d, -7, 3) . '-' . substr($phone_d, -4) : $phone;
 $scores = is_array($d['scores'] ?? null) ? $d['scores'] : array();
 $checks = is_array($d['checks'] ?? null) ? $d['checks'] : array();
 $fixes = is_array($d['fixes'] ?? null) ? $d['fixes'] : array();
@@ -171,6 +174,7 @@ get_header();
 		<h2>Want us to walk you through it?</h2>
 		<p>Free 15-minute call on Zoom or phone. No obligation, and you get a fixed written quote afterwards.</p>
 		<a class="nalb-btn" href="<?php echo esc_url($cal); ?>">Book a free call &rarr;</a>
+		<?php if ($phone_d) : ?><a class="nalb-btn alt" href="tel:+<?php echo esc_attr($phone_d); ?>">Call <?php echo esc_html($phone_pretty); ?></a><?php endif; ?>
 		<?php if ($wa) : ?><a class="nalb-btn alt" href="<?php echo esc_url($wa); ?>">Chat on WhatsApp</a><?php endif; ?>
 	</section>
 	<p class="nalb-foot">Wix Legend Partner · about 2,000 websites built in 8 years.

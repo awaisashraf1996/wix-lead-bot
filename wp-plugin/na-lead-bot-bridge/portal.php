@@ -155,6 +155,11 @@ add_action('rest_api_init', function () {
 	register_rest_route($ns, '/portal/actions', array('methods' => 'GET', 'callback' => 'nalb_get_actions', 'permission_callback' => 'nalb_can'));
 	register_rest_route($ns, '/portal/ack', array('methods' => 'POST', 'callback' => 'nalb_ack_actions', 'permission_callback' => 'nalb_can'));
 	register_rest_route($ns, '/portal/team', array('methods' => 'GET', 'callback' => 'nalb_team', 'permission_callback' => 'nalb_can'));
+	register_rest_route($ns, '/portal/contact', array('methods' => 'POST', 'callback' => function (WP_REST_Request $req) {
+		$p = preg_replace('/[^0-9+ ()-]/', '', (string) ($req->get_json_params()['phone'] ?? ''));
+		update_option('nalb_phone', $p, false);
+		return array('ok' => true, 'phone' => $p);
+	}, 'permission_callback' => 'nalb_can'));
 	// marketer
 	register_rest_route($ns, '/m/leads', array('methods' => 'GET', 'callback' => 'nalb_m_leads', 'permission_callback' => 'nalb_marketer_can'));
 	register_rest_route($ns, '/m/lead', array('methods' => 'GET', 'callback' => 'nalb_m_lead', 'permission_callback' => 'nalb_marketer_can'));

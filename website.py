@@ -154,6 +154,7 @@ def publish_audit(db: W.DB, cfg, lead: dict, run_audit_if_missing: bool = True) 
         "fixes": fixes,
         "calendly": s.get("calendly"),
         "whatsapp_link": f"https://wa.me/{wa}" if wa else "",
+        "phone": O.settings(cfg).get("phone") or "",
         "testimonials": reviews,
     }
     payload = {
@@ -369,6 +370,10 @@ def sync(db: W.DB, cfg) -> str:
             out["offer_until"] = ""
             cfg.set("outreach", out)
         parts.append("offer: " + (text.rstrip(".") or "none (announcement bar is off)"))
+    try:   # your US number on every review page, old ones too
+        _call(cfg, "POST", "/portal/contact", {"phone": O.settings(cfg).get("phone") or ""})
+    except Exception:
+        pass
     cfg.save()
     db.set_kv("wp_synced_at", W.now())
     return "Synced " + "; ".join(parts) + "."

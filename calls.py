@@ -122,6 +122,11 @@ def _ctx(db, lead):
     return cat, pts, review, emailed, viewed, ads
 
 
+def _say_phone(p) -> str:
+    d = re.sub(r"\D", "", p or "")[-10:]
+    return f"{d[:3]}, {d[3:6]}, {d[6:]}" if len(d) == 10 else "this number"
+
+
 def template_script(db: W.DB, cfg, lead: dict) -> dict:
     """A solid script without AI, built from what the bot found on their site."""
     import outreach as O
@@ -168,8 +173,9 @@ def template_script(db: W.DB, cfg, lead: dict) -> dict:
                  "What works better for you, tomorrow or later in the week? (Then send the Calendly link by email.)",
         "voicemail": f"Hi, this is {me} from {co}, a Wix design partner. I took a look at {site} and found "
                      f"{len(problems)} quick fixes that could bring you more customers. I've put them in a free review "
-                     f"for you{' (link in my email)' if review or emailed else ''}. You can reach me at "
-                     f"{s.get('email') or 'info@nadevelopers.com'}. Have a great day.",
+                     f"for you{' (link in my email)' if review or emailed else ''}. You can call me back on "
+                     f"{_say_phone(s.get('phone'))} or email {s.get('email') or 'info@nadevelopers.com'}. "
+                     "Have a great day.",
         "tips": tips,
     }
 
@@ -327,7 +333,7 @@ FOLLOWUP = {
                   "Hi {greeting},\n\nI just tried to call and left you a quick voicemail. I'm {me} from {co}, "
                   "a Wix Legend Partner. I took a look at {site} and found a few quick fixes that could bring "
                   "you more customers.\n\nIf it's useful, grab a free 15-minute slot here and I'll walk you through "
-                  "them: {calendly}\n\n{me}\n{co} · Wix Legend Partner\n{web}"),
+                  "them: {calendly}\n\nOr call me back on {phone}.\n\n{me}\n{co} · Wix Legend Partner\n{web}"),
     "no_answer": ("Tried to reach you today",
                   "Hi {greeting},\n\nI tried to give you a quick call today about {site}. I found a few simple "
                   "fixes that could help you get more customers from the website.\n\nIf you'd like to see them, "
@@ -354,6 +360,7 @@ def followup_draft(db: W.DB, cfg, lead: dict, outcome: str) -> int | None:
     s = O.settings(cfg)
     subj, body = FOLLOWUP[outcome]
     v = {"me": s["sender_name"], "co": s["company"], "site": lead["domain"], "calendly": s["calendly"],
+         "phone": s.get("phone") or "",
          "web": s.get("website", ""), "name": clean_name(lead), "greeting": "{greeting}"}
     return O.make_draft(db, cfg, lead, 0, subject=subj.format(**v), body=body.format(**v))
 

@@ -4516,36 +4516,37 @@ class SettingsPage(Page):
                  "logo header, recent work, a client review and your offer. Answers to replies stay short.", bg=CARD, fg=MUTED, font=F(9),
                  wraplength=760, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 12))
         self.ed = {k: tk.StringVar() for k in ("proof_line", "portfolio_url", "offer", "offer_until",
-                                               "job_title", "whatsapp")}
+                                               "job_title", "whatsapp", "phone")}
         for i, (key, label) in enumerate((("proof_line", "Proof line"), ("portfolio_url", "Portfolio link"),
                                           ("offer", "Current offer"), ("offer_until", "Offer ends (YYYY-MM-DD)"),
-                                          ("job_title", "Your title"), ("whatsapp", "WhatsApp number (only the link is shown)"))):
+                                          ("job_title", "Your title"), ("whatsapp", "WhatsApp number (only the link is shown)"),
+                                          ("phone", "US phone number (shown in emails and review pages)"))):
             tk.Label(f, text=label, bg=CARD).grid(row=i + 1, column=0, sticky="w", pady=4)
             ttk.Entry(f, textvariable=self.ed[key], width=70).grid(row=i + 1, column=1, sticky="w")
         tk.Label(f, text="The offer line is added to follow-ups until the end date, then disappears by itself.",
-                 bg=CARD, fg=MUTED, font=F(8)).grid(row=7, column=1, sticky="w")
+                 bg=CARD, fg=MUTED, font=F(8)).grid(row=8, column=1, sticky="w")
         tk.Label(f, text="Client reviews\n(one per line:\nquote | name)", bg=CARD, justify="left").grid(
-            row=8, column=0, sticky="nw", pady=(10, 0))
+            row=9, column=0, sticky="nw", pady=(10, 0))
         self.testi = tk.Text(f, width=70, height=5, font=F(9), relief="flat", highlightthickness=1,
                              highlightbackground=BORDER, wrap="word")
-        self.testi.grid(row=8, column=1, sticky="w", pady=(10, 0))
-        tk.Label(f, text="Branded design for", bg=CARD).grid(row=9, column=0, sticky="w", pady=(12, 0))
+        self.testi.grid(row=9, column=1, sticky="w", pady=(10, 0))
+        tk.Label(f, text="Branded design for", bg=CARD).grid(row=10, column=0, sticky="w", pady=(12, 0))
         bf = tk.Frame(f, bg=CARD)
-        bf.grid(row=9, column=1, sticky="w", pady=(12, 0))
+        bf.grid(row=10, column=1, sticky="w", pady=(12, 0))
         self.brand_vars = {}
         for step, lab in ((1, "First email"), (2, "Follow-up 1"), (3, "Follow-up 2"), (4, "Last email"),
                           (5, "Check-back"), (0, "Answers to replies")):
             v = self.brand_vars[step] = tk.BooleanVar()
             ttk.Checkbutton(bf, text=lab, variable=v).pack(side="left", padx=(0, 10))
-        tk.Label(f, text="Email colours", bg=CARD).grid(row=10, column=0, sticky="w", pady=(12, 0))
+        tk.Label(f, text="Email colours", bg=CARD).grid(row=11, column=0, sticky="w", pady=(12, 0))
         tf = tk.Frame(f, bg=CARD)
-        tf.grid(row=10, column=1, sticky="w", pady=(12, 0))
+        tf.grid(row=11, column=1, sticky="w", pady=(12, 0))
         self.etheme = tk.StringVar(value="light")
         ttk.Radiobutton(tf, text="White (recommended: reads well everywhere)", value="light",
                         variable=self.etheme).pack(side="left", padx=(0, 14))
         ttk.Radiobutton(tf, text="Dark (navy, premium look)", value="dark", variable=self.etheme).pack(side="left")
         bb = tk.Frame(f, bg=CARD)
-        bb.grid(row=11, column=1, sticky="w", pady=(14, 0))
+        bb.grid(row=12, column=1, sticky="w", pady=(14, 0))
         Btn(bb, text="Save", style="Primary.TButton", command=self.save_design).pack(side="left")
         Btn(bb, text="👁  Preview first email", command=lambda: self.preview_design(1)).pack(side="left", padx=8)
         Btn(bb, text="👁  Preview a follow-up", command=lambda: self.preview_design(3)).pack(side="left")
