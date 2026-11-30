@@ -128,3 +128,72 @@ def save_secret(cfg: Config, name: str, value: str) -> None:
 
 def get_secret(cfg: Config, name: str) -> str:
     return decrypt(cfg, cfg.get("secrets", {}).get(name, ""))
+
+
+# ---------------------------------------------------------------------------
+# "Keep me signed in on this PC" (Windows only)
+# The app password is sealed with Windows DPAPI: only your Windows account on this
+# PC can open it. Copying config.json to another PC or user does not unlock the app.
+# ---------------------------------------------------------------------------
+def _dpapi(data: bytes, protect: bool) -> bytes | None:
+    import sys
+    if not sys.platform.startswith("win"):
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    buf = ctypes.create_string_buffer(data, len(data))
+    src = BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out = BLOB()
+    fn = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
+    ok = fn(ctypes.byref(src), "Wix Lead Bot" if protect else None, None, None, None, 0x1, ctypes.byref(out))
+    if not ok:
+        return None
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out.pbData)
+
+
+def can_remember() -> bool:
+    import sys
+    return sys.platform.startswith("win")
+
+
+def remember(cfg: Config, pw: str) -> bool:
+    blob = _dpapi(pw.encode("utf-8"), True)
+    if not blob:
+        return False
+    cfg.set("remember", base64.b64encode(blob).decode())
+    cfg.save()
+    return True
+
+
+def forget(cfg: Config) -> None:
+    if cfg.get("remember"):
+        cfg.data.pop("remember", None)
+        cfg.save()
+
+
+def is_remembered(cfg: Config) -> bool:
+    return bool(cfg.get("remember"))
+
+
+def auto_unlock(cfg: Config) -> bool:
+    """True if the saved sign-in opened the app."""
+    try:
+        blob = base64.b64decode(cfg.get("remember") or "")
+    except (ValueError, TypeError):
+        return False
+    if not blob:
+        return False
+    pw = _dpapi(blob, False)
+    if not pw:
+        return False
+    ok = check_password(cfg, pw.decode("utf-8", "ignore"))
+    if not ok:
+        forget(cfg)          # password changed elsewhere: ask again
+    return ok

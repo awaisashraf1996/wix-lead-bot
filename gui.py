@@ -45,7 +45,7 @@ THEMES = {
                   SOFT="#F8FAFC", HOVER="#EEF6F8", ACTIVE="#E3F2F5", INFO="#F3FAFB", INFO_BORDER="#D5EBF0",
                   WARN_BG="#FDE7E8", TROUGH="#E9EEF3", TREE_HEAD="#F1F4F8", SEL="#CDEBF1", BTN="#EDF1F5",
                   BTN_HOVER="#E0E6ED", ACCENT_TXT=TEAL_DARK,
-                  TINT={"super": "#FDECEC", "hot": "#FEF3E7", "normal": "#FFFFFF"}),
+                  TINT={"super": "#FFF6F6", "hot": "#FFF9F2", "normal": "#FFFFFF"}),
     "dark": dict(BG="#0E151D", CARD="#17212B", BORDER="#26323F", MUTED="#93A1B0", TEXT="#E6EDF3",
                  SOFT="#1C2733", HOVER="#1E2C38", ACTIVE="#123744", INFO="#152A33", INFO_BORDER="#1F4553",
                  WARN_BG="#3A1E22", TROUGH="#26323F", TREE_HEAD="#1C2733", SEL="#16495A", BTN="#24313E",
@@ -137,7 +137,7 @@ def setup_style(root: tk.Tk) -> None:
     st.configure("Treeview", rowheight=32, background=CARD, fieldbackground=CARD, foreground=TEXT,
                  bordercolor=BORDER, font=F(10), borderwidth=0)
     st.configure("Treeview.Heading", background=TREE_HEAD, font=F(9, "bold"), foreground=MUTED,
-                 relief="flat", padding=(8, 7), bordercolor=BORDER)
+                 relief="flat", padding=(10, 8), bordercolor=BORDER, lightcolor=TREE_HEAD, darkcolor=BORDER)
     st.map("Treeview.Heading", background=[("active", TREE_HEAD)])
     st.map("Treeview", background=[("selected", SEL)], foreground=[("selected", TEXT)])
     for name, col in (("Teal", TEAL), ("Red", RED)):
@@ -145,14 +145,27 @@ def setup_style(root: tk.Tk) -> None:
                      bordercolor="#2A3A4B", lightcolor=col, darkcolor=col, thickness=8)
     st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
     # extra room on the right: on scaled Windows screens the text was cut off
-    st.configure("TNotebook.Tab", padding=(14, 8, 24, 8), font=F(10), background=BG, foreground=MUTED,
-                 bordercolor=BORDER)
-    st.map("TNotebook.Tab", background=[("selected", CARD)], foreground=[("selected", TEXT)])
+    st.configure("TNotebook.Tab", padding=(16, 9, 24, 9), font=F(10), background=SOFT, foreground=MUTED,
+                 bordercolor=BORDER, lightcolor=SOFT, darkcolor=BORDER, borderwidth=1)
+    st.map("TNotebook.Tab", background=[("selected", CARD), ("active", HOVER)],
+           foreground=[("selected", ACCENT_TXT), ("active", TEXT)], lightcolor=[("selected", CARD)],
+           font=[("selected", F(10, "bold"))])
+    # Settings: tabs as a list on the left, so ten sections never squash
+    st.configure("Side.TNotebook", background=BG, borderwidth=0, tabposition="wn", tabmargins=(0, 0, 12, 0))
+    st.configure("Side.TNotebook.Tab", padding=(18, 11), width=20, font=F(10), background=BG,
+                 foreground=TEXT, bordercolor=BG, lightcolor=BG, darkcolor=BG, borderwidth=0)
+    st.map("Side.TNotebook.Tab", background=[("selected", ACTIVE), ("active", HOVER)],
+           foreground=[("selected", ACCENT_TXT)], font=[("selected", F(10, "bold"))],
+           lightcolor=[("selected", ACTIVE)], bordercolor=[("selected", ACTIVE)])
     for w in ("TEntry", "TCombobox", "TSpinbox"):
-        st.configure(w, fieldbackground=SOFT, foreground=TEXT, bordercolor=BORDER, lightcolor=BORDER,
-                     darkcolor=BORDER, padding=6, insertcolor=TEXT, arrowcolor=MUTED, background=CARD)
-        st.map(w, bordercolor=[("focus", TEAL)], lightcolor=[("focus", TEAL)],
-               fieldbackground=[("readonly", SOFT)], foreground=[("readonly", TEXT)])
+        field = CARD if THEME == "light" else SOFT
+        edge = "#D3DCE6" if THEME == "light" else BORDER
+        st.configure(w, fieldbackground=field, foreground=TEXT, bordercolor=edge, lightcolor=field,
+                     darkcolor=field, padding=7, insertcolor=TEXT, arrowcolor=TEAL, background=field,
+                     arrowsize=13)
+        st.map(w, bordercolor=[("focus", TEAL), ("hover", "#AFC3CF")], lightcolor=[("focus", TEAL)],
+               fieldbackground=[("readonly", field)], foreground=[("readonly", TEXT)],
+               background=[("readonly", field), ("active", field)])
     for k, v in (("*Label.foreground", TEXT), ("*Text.background", SOFT), ("*Text.foreground", TEXT), ("*Text.insertBackground", TEXT),
                  ("*Text.selectBackground", SEL), ("*Text.selectForeground", TEXT),
                  ("*Listbox.background", CARD), ("*Listbox.foreground", TEXT),
@@ -172,61 +185,112 @@ def setup_style(root: tk.Tk) -> None:
 
 
 class Btn(tk.Canvas):
-    """Rounded, modern button (drop-in for the simple ttk.Button uses in this app)."""
+    """Rounded, modern button (drop-in for the simple ttk.Button uses in this app).
+    Filled kinds (primary, dark, danger, warn) for the main action; the default kind is an
+    outlined white button with a teal icon, so secondary actions stay clear but quiet."""
     KINDS = {"Primary.TButton": "primary", "Danger.TButton": "danger", "Dark.TButton": "dark",
              "Warn.TButton": "warn"}
+    H = 36
 
     def __init__(self, parent, text="", command=None, style=None, state="normal", width=None, **kw):
         try:
             pbg = parent.cget("bg")
         except tk.TclError:
             pbg = BG
-        super().__init__(parent, highlightthickness=0, bd=0, bg=pbg, cursor="hand2", height=34)
+        super().__init__(parent, highlightthickness=0, bd=0, bg=pbg, cursor="hand2", height=self.H)
         import tkinter.font as tkfont
         self.kind = self.KINDS.get(style, "default")
-        self.font = tkfont.Font(family=FONT, size=10, weight="normal" if self.kind == "default" else "bold")
+        semi = sys.platform.startswith("win")
+        self.font = tkfont.Font(family="Segoe UI Semibold" if semi else FONT, size=10,
+                                weight="normal" if semi else "bold")
+        self.ifont = tkfont.Font(family=FONT, size=11)
         self._text, self._cmd, self._state, self._wchars, self._hover = text, command, state, width, False
+        self._down = False
         self.bind("<Enter>", lambda e: self._set_hover(True))
-        self.bind("<Leave>", lambda e: self._set_hover(False))
+        self.bind("<Leave>", lambda e: (self._set_hover(False), setattr(self, "_down", False)))
+        self.bind("<ButtonPress-1>", self._press)
         self.bind("<ButtonRelease-1>", self._click)
         self.bind("<Configure>", lambda e: self._draw(e.width))
         self._size()
         self._draw()
 
+    def _split(self):
+        """'📞  Call now' -> ('📞', 'Call now'). The icon is drawn in its own colour."""
+        t = self._text or ""
+        m = re.match(r"^\s*([^\w\s$+(][^\s]*)\s+(.+)$", t)
+        if m and not m.group(1)[0].isalnum():
+            return m.group(1), m.group(2)
+        return "", t
+
     def _colors(self):
-        base = {"primary": (TEAL, TEAL_DARK, "#FFFFFF"), "danger": (RED, RED_DARK, "#FFFFFF"),
-                "dark": (NAVY if THEME == "light" else "#2B3D50", "#24384C" if THEME == "light" else "#36506A", "#FFFFFF"),
-                "warn": (AMBER, "#D9771F", "#FFFFFF"), "default": (BTN, BTN_HOVER, TEXT)}[self.kind]
+        """(fill, border, text, icon, shadow)"""
+        light = THEME == "light"
         if self._state == "disabled":
-            return (TROUGH, TROUGH, MUTED)
-        return (base[1] if self._hover else base[0], None, base[2])
+            return (SOFT, BORDER, MUTED, MUTED, None)
+        if self.kind == "default":
+            if self._hover:
+                return (HOVER, TEAL, ACCENT_TXT, ACCENT_TXT, None)
+            return (CARD, "#D3DCE6" if light else "#33424F", TEXT, ACCENT_TXT, None)
+        base = {"primary": (TEAL, TEAL_DARK), "danger": (RED, RED_DARK),
+                "dark": (NAVY if light else "#2B3D50", "#24384C" if light else "#36506A"),
+                "warn": (AMBER, "#D9771F")}[self.kind]
+        fill = base[1] if self._hover else base[0]
+        shadow = "#0F5A69" if self.kind == "primary" else ("#9E1419" if self.kind == "danger" else
+                                                           ("#0B121A" if self.kind == "dark" else "#B85F12"))
+        return (fill, fill, "#FFFFFF", "#FFFFFF", shadow)
 
     def _size(self):
-        w = self.font.measure(self._text) + 28
+        icon, label = self._split()
+        w = self.font.measure(label) + (self.ifont.measure(icon) + 8 if icon else 0) + 32
         if self._wchars:
-            w = max(w, int(self._wchars * self.font.measure("0") + 24))
+            w = max(w, int(self._wchars * self.font.measure("0") + 28))
         super().configure(width=w)
+
+    @staticmethod
+    def _rr(x0, y0, x1, y1, r):
+        return [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1,
+                x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
 
     def _draw(self, width=None):
         self.delete("all")
         if width and width > 10:
             self._bw = width
         w = getattr(self, "_bw", 0) or (self.winfo_width() if self.winfo_width() > 10 else int(float(self.cget("width"))))
-        h = max(34, self.winfo_height() if self.winfo_height() > 10 else 34)
-        r = 8
-        fill, _, fg = self._colors()
-        pts = [r, 1, w - r, 1, w - 1, 1, w - 1, r, w - 1, h - r, w - 1, h - 1, w - r, h - 1, r, h - 1,
-               1, h - 1, 1, h - r, 1, r, 1, 1]
-        self.create_polygon(pts, smooth=True, fill=fill, outline=fill)
-        self.create_text(w / 2, h / 2, text=self._text, fill=fg, font=self.font)
+        h = max(self.H, self.winfo_height() if self.winfo_height() > 10 else self.H)
+        r = 9
+        fill, border, fg, ifg, shadow = self._colors()
+        press = 1 if self._down and self._state != "disabled" else 0
+        if shadow and not press:
+            self.create_polygon(self._rr(1, 2, w - 1, h - 1, r), smooth=True, fill=shadow, outline=shadow)
+            self.create_polygon(self._rr(1, 1, w - 1, h - 3, r), smooth=True, fill=fill, outline=fill)
+            cy = (h - 2) / 2
+        else:
+            self.create_polygon(self._rr(1, 1 + press, w - 1, h - 1, r), smooth=True, fill=fill, outline=border)
+            cy = h / 2 + press
+        icon, label = self._split()
+        if icon:
+            iw, lw = self.ifont.measure(icon), self.font.measure(label)
+            x = (w - (iw + 8 + lw)) / 2
+            self.create_text(x, cy, text=icon, fill=ifg, font=self.ifont, anchor="w")
+            self.create_text(x + iw + 8, cy, text=label, fill=fg, font=self.font, anchor="w")
+        else:
+            self.create_text(w / 2, cy, text=label, fill=fg, font=self.font)
         super().configure(cursor="arrow" if self._state == "disabled" else "hand2")
+
+    def _press(self, e):
+        if self._state != "disabled":
+            self._down = True
+            self._draw()
 
     def _set_hover(self, v):
         self._hover = v and self._state != "disabled"
         self._draw()
 
     def _click(self, e):
-        if self._state != "disabled" and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height():
+        was = self._down
+        self._down = False
+        self._draw()
+        if was and self._state != "disabled" and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height():
             self.invoke()
 
     def invoke(self):
@@ -383,7 +447,10 @@ class App:
         setup_style(root)
         self.login_frame = None
         self.main_frame = None
-        self.show_login()
+        if S.has_password(self.cfg) and S.is_remembered(self.cfg) and S.auto_unlock(self.cfg):
+            self.open_main()          # "Keep me signed in on this PC"
+        else:
+            self.show_login()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def toggle_theme(self):
@@ -465,10 +532,16 @@ class App:
                     tries["until"] = time.time() + 30 * (tries["n"] - 4)
                 pw1.set("")
                 return msg.config(text="Wrong password.")
+            if S.can_remember():
+                if keep.get():
+                    S.remember(self.cfg, pw1.get())
+                else:
+                    S.forget(self.cfg)
             f.destroy()
             self.login_frame = None
             self.open_main()
 
+        keep = tk.BooleanVar(value=True)
         showv = tk.BooleanVar(value=False)
         opts = tk.Frame(b, bg=CARD)
         opts.pack(fill="x", pady=(0, 4))
@@ -483,6 +556,8 @@ class App:
             except Exception:
                 pass
         e1.bind("<KeyRelease>", caps_check, add="+")
+        if S.can_remember():
+            ttk.Checkbutton(b, text="Keep me signed in on this PC", variable=keep).pack(anchor="w", pady=(2, 0))
         ub = Btn(b, text="Create password and start  →" if first else "🔓  Unlock",
                  style="Primary.TButton", command=go)
         ub.pack(fill="x", pady=(12, 0), ipady=4)
@@ -1118,10 +1193,39 @@ class App:
         self.show("leads", select=domain)
 
     def toast(self, text, color=TEAL):
-        t = tk.Label(self.root, text="  " + text + "  ", bg=color, fg="white", font=F(10, "bold"),
-                     pady=8)
-        t.place(relx=0.5, rely=0.02, anchor="n")
-        self.root.after(3500, t.destroy)
+        """A small notice card, bottom right above the job bar; several stack instead of overlapping."""
+        toasts = getattr(self, "_toasts", [])
+        self._toasts = toasts
+        t = tk.Frame(self.root, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+        tk.Frame(t, bg=color, width=5).pack(side="left", fill="y")
+        tk.Label(t, text=text, bg=CARD, fg=TEXT, font=F(10), wraplength=360, justify="left",
+                 padx=14, pady=10).pack(side="left")
+        x = tk.Label(t, text="✕", bg=CARD, fg=MUTED, font=F(9), cursor="hand2", padx=8)
+        x.pack(side="right", anchor="n", pady=6)
+
+        def close(_=None):
+            if t in toasts:
+                toasts.remove(t)
+            t.destroy()
+            self._stack_toasts()
+        x.bind("<Button-1>", close)
+        toasts.append(t)
+        for old_t in toasts[:-3]:
+            old_t.destroy()
+        del toasts[:-3]
+        self._stack_toasts()
+        self.root.after(5000, close)
+
+    def _stack_toasts(self):
+        """Top right, in the page header's empty space, newest on top; never over the action buttons."""
+        y = 12
+        for t in reversed(getattr(self, "_toasts", [])):
+            if not t.winfo_exists():
+                continue
+            t.place(relx=1.0, rely=0.0, x=-20, y=y, anchor="ne")
+            t.lift()
+            t.update_idletasks()
+            y += t.winfo_reqheight() + 8
 
     # ---------------- job bar (progress + pause/resume/stop) ----------------
     def build_jobbar(self, parent):
@@ -4178,12 +4282,12 @@ class SettingsPage(Page):
     subtitle = "Email account, your details, templates and security."
 
     def build(self):
-        nb = ttk.Notebook(self.body)
+        nb = ttk.Notebook(self.body, style="Side.TNotebook")
         nb.pack(fill="both", expand=True)
         self.vars = {}
         # --- email account
         t1 = tk.Frame(nb, bg=CARD)
-        nb.add(t1, text="  Email account  ")
+        nb.add(t1, text="✉   Email account")
         f = tk.Frame(t1, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20)
         tk.Label(f, text="The bot sends from your own mailbox, so replies land in your normal inbox.\n"
@@ -4219,7 +4323,7 @@ class SettingsPage(Page):
 
         # --- your details
         t2 = tk.Frame(nb, bg=CARD)
-        nb.add(t2, text="  Your details  ")
+        nb.add(t2, text="👤   Your details")
         f = tk.Frame(t2, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20)
         r = 0
@@ -4259,7 +4363,7 @@ class SettingsPage(Page):
 
         # --- AI & audit
         t6 = tk.Frame(nb, bg=CARD)
-        nb.add(t6, text="  AI & audit  ")
+        nb.add(t6, text="✦   AI & audit")
         f = tk.Frame(t6, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20)
         tk.Label(f, text="Gemini API key (free): aistudio.google.com > Get API key > Create API key.\n"
@@ -4287,7 +4391,7 @@ class SettingsPage(Page):
 
         # --- website (nadevelopers.com)
         t8 = tk.Frame(nb, bg=CARD)
-        nb.add(t8, text="  Website  ")
+        nb.add(t8, text="🌐   Website")
         f = tk.Frame(t8, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20)
         tk.Label(f, text="Connect your WordPress site. Needs the free 'NA Lead Bot Bridge' plugin (Plugins > Add New "
@@ -4322,7 +4426,7 @@ class SettingsPage(Page):
 
         # --- email content (branding)
         tP = tk.Frame(nb, bg=BG)
-        nb.add(tP, text="  Phone (Ava)  ")
+        nb.add(tP, text="☎   Phone (Ava)")
         c = card(tP, "Ava: answers calls to your US number", pad=18)
         c.pack(fill="x")
         tk.Label(c.inner, text="Ava is a virtual assistant that answers calls to your Twilio number, day and night. She "
@@ -4368,7 +4472,7 @@ class SettingsPage(Page):
                  bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w", pady=(10, 0))
 
         tT = tk.Frame(nb, bg=BG)
-        nb.add(tT, text="  Team  ")
+        nb.add(tT, text="👥   Team")
         c = card(tT, "Lead portal for your marketing person", pad=18)
         c.pack(fill="x")
         tk.Label(c.inner, text="Your marketer works at nadevelopers.com/lead-portal/ with their own login. They see the "
@@ -4404,7 +4508,7 @@ class SettingsPage(Page):
                  bg=CARD, fg=MUTED, wraplength=760, justify="left").pack(anchor="w", pady=(10, 0))
 
         t7 = tk.Frame(nb, bg=CARD)
-        nb.add(t7, text="  Email design  ")
+        nb.add(t7, text="🎨   Email design")
         f = tk.Frame(t7, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20, fill="x")
         tk.Label(f, text="Every email gets a designed version: the first one is light and personal (your logo, "
@@ -4449,7 +4553,7 @@ class SettingsPage(Page):
 
         # --- templates
         t3 = tk.Frame(nb, bg=CARD)
-        nb.add(t3, text="  Email templates  ")
+        nb.add(t3, text="📝   Email templates")
         f = tk.Frame(t3, bg=CARD)
         f.pack(fill="both", expand=True, padx=24, pady=16)
         top = tk.Frame(f, bg=CARD)
@@ -4473,7 +4577,7 @@ class SettingsPage(Page):
 
         # --- never contact
         t4 = tk.Frame(nb, bg=CARD)
-        nb.add(t4, text="  Never contact  ")
+        nb.add(t4, text="⛔   Never contact")
         f = tk.Frame(t4, bg=CARD)
         f.pack(fill="both", expand=True, padx=24, pady=16)
         tk.Label(f, text="Your clients, unsubscribes and bounces. Add an email or a whole domain "
@@ -4490,7 +4594,7 @@ class SettingsPage(Page):
 
         # --- security
         t5 = tk.Frame(nb, bg=CARD)
-        nb.add(t5, text="  Security  ")
+        nb.add(t5, text="🔒   Security")
         f = tk.Frame(t5, bg=CARD)
         f.pack(anchor="nw", padx=24, pady=20)
         self.old, self.new1, self.new2 = tk.StringVar(), tk.StringVar(), tk.StringVar()
@@ -4505,8 +4609,24 @@ class SettingsPage(Page):
                  "your leads stay, but you'll set a new password and re-enter your email password.",
                  bg=CARD, fg=MUTED, font=F(9), justify="left").grid(row=4, column=0, columnspan=3,
                                                                      sticky="w", pady=(18, 0))
+        if S.can_remember():
+            tk.Label(f, text="Signed in on this PC", bg=CARD, fg=TEXT, font=F(10, "bold")).grid(
+                row=5, column=0, sticky="w", pady=(22, 4))
+            self.remember_lbl = tk.Label(f, bg=CARD, fg=MUTED, font=F(9), justify="left")
+            self.remember_lbl.grid(row=6, column=0, columnspan=2, sticky="w")
+            Btn(f, text="Forget my sign-in", command=self.forget_signin).grid(row=6, column=2, sticky="w", padx=8)
+
+    def forget_signin(self):
+        S.forget(self.app.cfg)
+        self.app.toast("Done. The app will ask for your password next time.")
+        self.refresh()
 
     def refresh(self, **kw):
+        if getattr(self, "remember_lbl", None):
+            self.remember_lbl.config(text=(
+                "The app opens without a password on this PC (sealed to your Windows account).\n"
+                "Lock still locks it; untick 'Keep me signed in' on the lock screen to stop it."
+                if S.is_remembered(self.app.cfg) else "Off: the app asks for your password each time it opens."))
         s = O.settings(self.app.cfg)
         self.provider.set(s["provider"])
         for k, v in self.vars.items():
@@ -4862,6 +4982,8 @@ class SettingsPage(Page):
         if self.new1.get() != self.new2.get():
             return messagebox.showerror("Password", "New passwords don't match.")
         S.set_password(self.app.cfg, self.new1.get())
+        if S.is_remembered(self.app.cfg):
+            S.remember(self.app.cfg, self.new1.get())
         for v in (self.old, self.new1, self.new2):
             v.set("")
         self.app.toast("Password changed")
