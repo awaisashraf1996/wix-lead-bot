@@ -180,6 +180,62 @@ def template_script(db: W.DB, cfg, lead: dict) -> dict:
     }
 
 
+def is_free_site(lead: dict) -> bool:
+    return bool(lead.get("free_domain")) or "wixsite.com" in (lead.get("final_url") or lead.get("website") or "")
+
+
+def free_site_script(db: W.DB, cfg, lead: dict) -> dict:
+    """The site lives on a free wixsite.com address: maybe the plan lapsed, maybe they never upgraded.
+    Ask first, then offer the right thing: a Wix upgrade done for them, or a cheaper move to WordPress."""
+    import outreach as O
+    s = O.settings(cfg)
+    name, me, co = clean_name(lead), s["sender_name"], s["company"]
+    move = s.get("wp_move_offer") or ("we move the whole site to WordPress on fast hosting with your own .com, "
+                                      "usually for less than a year of Wix")
+    return {
+        "goal": "Find out if the business is still open and what they plan for the website, then book a "
+                "15-minute call to go through the best option.",
+        "opener": f"Hi, is this {name}? … Great. This is {me} from {co}, we're a Wix partner. Quick question: "
+                  "I noticed your website is on a free Wix address now, without your own domain. "
+                  "Is the business still running?",
+        "gatekeeper": f"No problem. Who looks after the website for {name}? I noticed it's on a free Wix address "
+                      "and wanted to check if they're planning to get it back on their own domain.",
+        "problems": [
+            "The site shows a long wix address and Wix ads, so it looks unofficial to new customers.",
+            "Without your own domain, Google rarely shows the site, so people searching for you can't find it.",
+            "If the plan lapsed, emails or bookings on the old domain may have stopped working too.",
+        ],
+        "value": "Getting it back on your own .com is quick, and customers trust a proper web address much more.",
+        "questions": [
+            "Is the business still open? (If closed: thank them, mark Not interested.)",
+            "Did you have a paid Wix plan before, or has it always been free?",
+            "Are you planning to reopen or upgrade the Wix plan, or is the cost the problem?",
+            "Do you still own your domain name, or did it lapse too?",
+        ],
+        "objections": [
+            ["We closed the business.", "Sorry to hear that, and thanks for telling me. All the best. (Mark Not interested.)"],
+            ["We're reopening soon.", "Great news. When you're ready, we can get the site live again on your own "
+             "domain within a few days. Shall I check back with you in a few weeks?"],
+            ["Wix is too expensive.", f"That's exactly why I called. Instead of paying Wix every month, {move}. "
+             "Want me to send you the numbers?"],
+            ["We'll upgrade Wix ourselves.", "Perfect. If you'd like, we can do the upgrade and reconnect your domain "
+             "for you, plus fix the few things I found, so it all works on day one."],
+            ["We don't need a website.", "Understood. Most people search on Google before they call, so a simple "
+             "site with your own domain usually pays for itself. Can I send you a quick example?"],
+            ["How much?", "It depends on the size of the site. Let's do a free 15-minute call and I'll give you a fixed "
+             "price for both options: staying on Wix or moving to WordPress."],
+        ],
+        "close": "Two options: we upgrade it on Wix for you, or we move it to WordPress with cheaper hosting. "
+                 "Can we do 15 minutes this week so I can show you both with real prices?",
+        "voicemail": f"Hi, this is {me} from {co}, a Wix partner. I noticed the {name} website is on a free Wix "
+                     "address now. If you'd like it back on your own domain, or a cheaper option than Wix, call me back "
+                     f"on {_say_phone(s.get('phone'))}. Thanks!",
+        "tips": ["Ask, don't assume: some free sites are open businesses that never upgraded.",
+                 "If they want to stay on Wix, offer to do the upgrade and domain reconnection for them.",
+                 "If cost is the problem, lead with the WordPress move and hosting."],
+    }
+
+
 def ai_script(db: W.DB, cfg, lead: dict) -> dict:
     import ai
     import audit as A
@@ -224,11 +280,14 @@ def get_script(db: W.DB, cfg, lead: dict, refresh: bool = False, use_ai: bool = 
     init(db)
     if not refresh:
         r = db.q("SELECT data, source FROM call_scripts WHERE domain=?", (lead["domain"],))
-        if r:
+        if r and not (is_free_site(lead) and r[0][1] != "free_site"):
             return json.loads(r[0][0]), r[0][1]
     src = "template"
     data = None
-    if use_ai and ai.enabled(cfg):
+    if is_free_site(lead):
+        data = free_site_script(db, cfg, lead)
+        src = "free_site"
+    elif use_ai and ai.enabled(cfg):
         try:
             data, src = ai_script(db, cfg, lead), "ai"
         except Exception as e:
@@ -320,6 +379,8 @@ def call_list(db: W.DB, limit: int = 300) -> list[dict]:
                 prio, why = 30, "Hot lead"
             else:
                 continue
+        if is_free_site(lead) and lead["domain"] not in last:
+            why = "Free Wix address: open? upgrade or move?"
         ok, when = good_time(lead)
         out.append({"domain": lead["domain"], "name": clean_name(lead), "phone": nums[0],
                     "level": lead["level"], "why": why, "prio": prio + (5 if ok else 0), "when": when,

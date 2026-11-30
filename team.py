@@ -63,7 +63,10 @@ def lead_record(db, cfg, lead, why_map, viewed, s) -> dict:
     emails = [e for e in (lead.get("emails") or "").split(";") if e.strip()]
     emails = [e.strip() for e in emails if not O.is_suppressed(db, e.strip(), lead["domain"])]
     sc = db.q("SELECT data FROM call_scripts WHERE domain=?", (lead["domain"],))
-    script = json.loads(sc[0][0]) if sc else C.template_script(db, cfg, lead)
+    if C.is_free_site(lead):
+        script = C.free_site_script(db, cfg, lead)
+    else:
+        script = json.loads(sc[0][0]) if sc else C.template_script(db, cfg, lead)
     ok, when = C.good_time(lead)
     try:
         review = WS.audit_url(db, lead["domain"]) or ""
