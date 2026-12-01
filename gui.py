@@ -3984,20 +3984,31 @@ class CallsPage(Page):
 
         rc = card(pw, pad=14)
         pw.add(rc, weight=3)
+
+        def balance():   # the script side needs room for its buttons; the list scrolls fine narrower
+            try:
+                w = pw.winfo_width()
+                if w > 600 and w - pw.sashpos(0) < 560:
+                    pw.sashpos(0, max(380, w - 560))
+            except Exception:
+                pass
+        pw.bind("<Map>", lambda e: pw.after(200, balance), add="+")
+        self.body.after(800, balance)
         r = rc.inner
         head = tk.Frame(r, bg=CARD)
         head.pack(fill="x")
         self.h_name = tk.Label(head, bg=CARD, fg=TEXT, font=F(14, "bold"), anchor="w")
         self.h_name.pack(side="left")
-        tools = tk.Frame(head, bg=CARD)
-        tools.pack(side="right")
+        # own row under the name, so a long business name never pushes buttons off the edge
+        tools = tk.Frame(r, bg=CARD)
+        tools.pack(fill="x", pady=(6, 0))
+        Btn(tools, text="🌐  Website", command=lambda: self.lead and open_url(
+            self.lead.get("final_url") or self.lead.get("website"))).pack(side="left", padx=(0, 6))
+        Btn(tools, text="👤  Profile", command=self.profile).pack(side="left", padx=(0, 6))
         Btn(tools, text="💬  Message", command=lambda: self.lead and self.app.social_dialog(self.lead)).pack(
             side="left", padx=(0, 6))
         Btn(tools, text="⧉  Pop out", command=self.pop_script).pack(side="left", padx=(0, 6))
-        Btn(tools, text="↻  New script", command=lambda: self.load_script(refresh=True)).pack(side="left")
-        Btn(tools, text="👤  Profile", command=self.profile).pack(side="left", padx=6)
-        Btn(tools, text="Website", command=lambda: self.lead and open_url(
-            self.lead.get("final_url") or self.lead.get("website"))).pack(side="left")
+        Btn(tools, text="↻  Rewrite", command=lambda: self.load_script(refresh=True)).pack(side="left")
         prow = tk.Frame(r, bg=CARD)
         prow.pack(fill="x", pady=(8, 0))
         self.phone_v = tk.StringVar()
