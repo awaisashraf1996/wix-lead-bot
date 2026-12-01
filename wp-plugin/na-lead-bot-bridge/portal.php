@@ -371,9 +371,16 @@ function nalb_m_leads(WP_REST_Request $req) {
 	$args = array();
 	$q = trim((string) $req->get_param('q'));
 	if ($q !== '') {
-		$w[] = '(name LIKE %s OR domain LIKE %s OR category LIKE %s)';
+		// name, website, category, email, owner, city, or phone (any format: 209-954-5110, (209) 954 5110...)
 		$like = '%' . $wpdb->esc_like($q) . '%';
-		array_push($args, $like, $like, $like);
+		$digits = preg_replace('/\D/', '', $q);
+		if (strlen($digits) >= 4 && preg_match('/^[\d\s()+.\-]+$/', $q)) {
+			$w[] = 'data LIKE %s';
+			$args[] = '%' . $wpdb->esc_like(substr($digits, -10)) . '%';
+		} else {
+			$w[] = '(name LIKE %s OR domain LIKE %s OR category LIKE %s OR data LIKE %s)';
+			array_push($args, $like, $like, $like, $like);
+		}
 	}
 	foreach (array('level', 'region', 'status', 'category') as $f) {
 		$v = (string) $req->get_param($f);

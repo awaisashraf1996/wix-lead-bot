@@ -113,7 +113,7 @@ ul.pts{margin:6px 0 0;padding-left:18px}ul.pts li{margin:4px 0}
 <main id="v-leads">
 	<section class="card">
 		<div class="filters">
-			<input id="q" placeholder="Search business, website or category…">
+			<input id="q" placeholder="Search name, email, phone or website…">
 			<select id="level"><option value="">All levels</option><option value="super">Super</option><option value="hot">Hot</option><option value="normal">Normal</option></select>
 			<select id="region"><option value="">All states</option></select>
 			<select id="category"><option value="">All categories</option></select>

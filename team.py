@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 
 import wixbot as W
 
@@ -84,6 +85,7 @@ def lead_record(db, cfg, lead, why_map, viewed, s) -> dict:
         "category": cat, "city": lead.get("city") or "",
         "prio": why_map.get(lead["domain"], (0, ""))[0], "why": why_map.get(lead["domain"], (0, ""))[1],
         "phones": [C.pretty(p) for p in C.phones(lead)], "emails": emails,
+        "phone_digits": " ".join(re.sub(r"\D", "", p)[-10:] for p in C.phones(lead)),
         "website": lead.get("final_url") or lead.get("website") or ("https://" + lead["domain"]),
         "problems": [p for p, _ in O._issue_points(lead)],
         "ads": ", ".join(x for x in (lead.get("marketing") or "").split(";") if x in W.ADS_LABELS),

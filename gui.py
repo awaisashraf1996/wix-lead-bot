@@ -2541,8 +2541,12 @@ class LeadsPage(Page):
             if self.femail.get().startswith("Runs ads") and not marketing_text(r.get("marketing")).startswith("$"):
                 continue
             name = r["name"] or r.get("site_name") or r["domain"]
-            if q and q not in f"{name} {r['domain']} {r.get('city') or ''} {r.get('emails') or ''}".lower():
-                continue
+            if q:
+                hay = f"{name} {r['domain']} {r.get('city') or ''} {r.get('emails') or ''} {r.get('owner') or ''}".lower()
+                qd = re.sub(r"\D", "", q)
+                ph = re.sub(r"\D", "", " ".join(C.phones(r)))
+                if q not in hay and not (len(qd) >= 4 and qd == re.sub(r"[\s()+.-]", "", q) and qd in ph):
+                    continue
             self.records[r["domain"]] = r
             stg = stage_of(s, r["domain"] in called)
             if stg:
