@@ -1054,6 +1054,15 @@ class App:
                 command=lambda n=net: go(n)).pack(side="left", padx=(0, 8))
         Btn(b, text="Cancel", command=win.destroy).pack(side="right")
 
+    def open_email(self, mid):
+        """Jump to one email in Outreach and open it in its own window to check and send."""
+        r = self.db.q("SELECT status FROM messages WHERE id=?", (mid,))
+        st = r[0][0] if r else "draft"
+        self.show("outreach", view=st if st in ("draft", "approved", "failed") else "draft", select=mid)
+        pg = self.pages["outreach"]
+        if pg.cur and pg.cur["id"] == mid:
+            pg.pop_email()
+
     def dm_session(self, leads):
         """Instagram/Facebook one after another: copy, open, next."""
         leads = [l for l in leads if SO.links(l)]
@@ -2765,8 +2774,7 @@ class Profile:
 
         acts = tk.Frame(b, bg=CARD)
         acts.pack(fill="x", padx=18, pady=(14, 0))
-        Btn(acts, text="✉  Email this lead", style="Primary.TButton",
-                   command=lambda: self.app.contact_dialog([lead["domain"]])).pack(side="left")
+        self.email_buttons(acts, lead)
         Btn(acts, text="Website",
                    command=lambda: open_url(lead.get("final_url") or lead.get("website"))).pack(side="left", padx=6)
         if SO.links(lead):
@@ -3152,6 +3160,55 @@ class Profile:
             self.img_lbl.config(image=self.img_ref, highlightthickness=1, highlightbackground=BORDER)
         except tk.TclError:
             pass
+
+    def email_buttons(self, acts, lead):
+        """The right email button for where this lead is: first email, next follow-up, or your own."""
+        o = O.get_outreach(self.db, lead["domain"]) or {}
+        st, step = o.get("status") or "new", o.get("step") or 0
+        total = 1 + len(O.settings(self.app.cfg)["followup_days"])
+        waiting = [m for m in O.messages(self.db, domain=lead["domain"]) if m["status"] in ("draft", "approved")]
+        if waiting:
+            m = sorted(waiting, key=lambda m: m["step"])[0]
+            what = "first email" if m["step"] == 1 else "your email" if m["step"] == 0 else f"follow-up {m['step'] - 1}"
+            Btn(acts, text=f"✉  Review & send {what}", style="Primary.TButton",
+                command=lambda: self.app.open_email(m["id"])).pack(side="left")
+        elif st == "new" or not step:
+            Btn(acts, text="✉  Email this lead", style="Primary.TButton",
+                command=lambda: self.app.contact_dialog([lead["domain"]])).pack(side="left")
+        elif st == "emailed" and step < total:
+            Btn(acts, text=f"📤  Send follow-up {step} now ({step + 1} of {total})", style="Primary.TButton",
+                command=lambda: self.next_followup(step + 1)).pack(side="left")
+        if step and st not in ("unsubscribed", "bounced", "do_not_contact"):
+            Btn(acts, text="✏  Custom email", command=self.custom_email).pack(side="left", padx=(6, 0))
+
+    def next_followup(self, step):
+        """Write the next follow-up now (from your notes when you have them) and open it to check and send."""
+        lead = self.lead
+
+        def work():
+            return O.make_draft(self.db, self.app.cfg, lead, step, None, **O._personal(self.db, self.app.cfg, lead, step))
+
+        def done(mid):
+            if not mid:
+                return messagebox.showinfo("Follow-up", "Couldn't write it: the address is on your do-not-contact list "
+                                                        "or this follow-up already exists.")
+            self.app.open_email(mid)
+        self.app.run_job("Writing the follow-up", work, after=done)
+
+    def custom_email(self):
+        """Your own email to this lead, in the same thread. Doesn't change their follow-up schedule."""
+        lead = self.lead
+        first = self.db.q("SELECT subject FROM messages WHERE domain=? AND status='sent' ORDER BY id LIMIT 1",
+                          (lead["domain"],))
+        subj = first[0][0] if first else f"{C.clean_name(lead)}'s website"
+        subj = subj if subj.lower().startswith("re:") else "Re: " + subj
+        s = O.settings(self.app.cfg)
+        body = ("Hi {greeting},\n\n\n\n" + (s.get("sender_name") or "Awais") + "\n"
+                + (s.get("company") or "NA Developers") + " · Wix Legend Partner")
+        mid = O.make_draft(self.db, self.app.cfg, lead, 0, None, subject=subj, body=body)
+        if not mid:
+            return messagebox.showinfo("Email", "This address is on your do-not-contact list.")
+        self.app.open_email(mid)
 
     def draft(self):
         lead = self.lead
