@@ -1286,7 +1286,7 @@ class App:
                                     f"{t['calls']} call{'s' if t['calls'] != 1 else ''} logged" if t["calls"] else ""]
                             bits = [b for b in bits if b]
                             if bits:
-                                self.q.put(("toast", "From your marketer: " + ", ".join(bits)))
+                                self.q.put(("toast", "From the lead portal: " + ", ".join(bits)))
                             if t["emails"]:
                                 self.root.after(0, self.leftovers_tick_once)
                         except Exception as e:

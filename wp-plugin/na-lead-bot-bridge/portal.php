@@ -168,7 +168,80 @@ add_action('rest_api_init', function () {
 	register_rest_route($ns, '/m/note', array('methods' => 'POST', 'callback' => 'nalb_m_note', 'permission_callback' => 'nalb_marketer_can'));
 	register_rest_route($ns, '/m/replies', array('methods' => 'GET', 'callback' => 'nalb_m_replies', 'permission_callback' => 'nalb_marketer_can'));
 	register_rest_route($ns, '/m/me', array('methods' => 'GET', 'callback' => 'nalb_m_me', 'permission_callback' => 'nalb_marketer_can'));
+	// owner on the phone: emails waiting for approval
+	register_rest_route($ns, '/portal/pending', array('methods' => 'POST', 'callback' => 'nalb_push_pending', 'permission_callback' => 'nalb_can'));
+	register_rest_route($ns, '/o/pending', array('methods' => 'GET', 'callback' => 'nalb_o_pending', 'permission_callback' => 'nalb_owner_can'));
+	register_rest_route($ns, '/o/decide', array('methods' => 'POST', 'callback' => 'nalb_o_decide', 'permission_callback' => 'nalb_owner_can'));
+	// "Add to home screen"
+	register_rest_route($ns, '/manifest', array('methods' => 'GET', 'callback' => 'nalb_manifest', 'permission_callback' => '__return_true'));
 });
+
+function nalb_owner_can() {
+	return current_user_can('manage_options');
+}
+
+function nalb_manifest() {
+	$icon = 'https://raw.githubusercontent.com/awaisashraf1996/wix-lead-bot/main/assets/app';
+	$r = new WP_REST_Response(array(
+		'name' => 'NA Lead Bot', 'short_name' => 'Lead Bot', 'start_url' => nalb_portal_url(),
+		'scope' => nalb_portal_url(), 'display' => 'standalone', 'background_color' => '#16212D', 'theme_color' => '#16212D',
+		'icons' => array(array('src' => $icon . '192.png', 'sizes' => '192x192', 'type' => 'image/png'),
+			array('src' => $icon . '512.png', 'sizes' => '512x512', 'type' => 'image/png')),
+	));
+	$r->header('Content-Type', 'application/manifest+json');
+	return $r;
+}
+
+/* The app sends the emails waiting for your approval; you approve them on the phone. */
+function nalb_push_pending(WP_REST_Request $req) {
+	global $wpdb;
+	$t = nalb_t('events');
+	$wpdb->query("DELETE FROM $t WHERE kind='pending'");
+	$n = 0;
+	foreach ((array) ($req->get_json_params()['items'] ?? array()) as $e) {
+		$id = (int) ($e['id'] ?? 0);
+		if (!$id) {
+			continue;
+		}
+		$wpdb->insert($t, array('ref' => 'pend-' . $id, 'domain' => sanitize_text_field($e['domain'] ?? ''),
+			'kind' => 'pending', 'data' => wp_json_encode($e), 'at' => current_time('mysql')));
+		$n++;
+	}
+	return array('saved' => $n);
+}
+
+function nalb_o_pending() {
+	global $wpdb;
+	$rows = $wpdb->get_results("SELECT e.domain, e.data, l.name FROM " . nalb_t('events') . " e LEFT JOIN " .
+		nalb_t('leads') . " l ON l.domain=e.domain WHERE e.kind='pending' ORDER BY e.id LIMIT 300", ARRAY_A);
+	$skip = array();     // already decided on the phone, the app hasn't picked it up yet
+	foreach ($wpdb->get_col("SELECT data FROM " . nalb_t('actions') . " WHERE picked=0 AND kind IN ('approve','cancel')") as $d) {
+		foreach ((array) (json_decode($d, true)['ids'] ?? array()) as $i) {
+			$skip[(int) $i] = true;
+		}
+	}
+	$out = array();
+	foreach ($rows as $r) {
+		$d = json_decode($r['data'], true);
+		if (!is_array($d) || !empty($skip[(int) ($d['id'] ?? 0)])) {
+			continue;
+		}
+		$d['name'] = !empty($d['name']) ? $d['name'] : ($r['name'] ?: $r['domain']);
+		$out[] = $d;
+	}
+	return array('items' => $out);
+}
+
+function nalb_o_decide(WP_REST_Request $req) {
+	$p = $req->get_json_params();
+	$kind = ($p['decision'] ?? '') === 'cancel' ? 'cancel' : 'approve';
+	$ids = array_values(array_filter(array_map('intval', (array) ($p['ids'] ?? array()))));
+	if (!$ids) {
+		return new WP_Error('nalb_none', 'Nothing picked.', array('status' => 400));
+	}
+	nalb_add_action('-', $kind, array('ids' => $ids));
+	return array('ok' => true, 'n' => count($ids));
+}
 
 /* ---------- app side ---------- */
 function nalb_push_leads(WP_REST_Request $req) {
@@ -210,6 +283,7 @@ function nalb_push_leads(WP_REST_Request $req) {
 
 function nalb_push_events(WP_REST_Request $req) {
 	global $wpdb;
+	update_option('nalb_portal_synced', gmdate('Y-m-d H:i:s'), false);
 	$n = 0;
 	foreach ((array) ($req->get_json_params()['events'] ?? array()) as $e) {
 		$ref = sanitize_text_field($e['ref'] ?? '');
@@ -282,7 +356,10 @@ function nalb_m_me() {
 	}
 	$regions = $wpdb->get_col("SELECT DISTINCT region FROM " . nalb_t('leads') . " WHERE region<>'' ORDER BY region");
 	$cats = $wpdb->get_col("SELECT DISTINCT category FROM " . nalb_t('leads') . " WHERE category<>'' ORDER BY category");
+	$owner = current_user_can('manage_options');
+	$pending = $owner ? (int) $wpdb->get_var("SELECT COUNT(*) FROM " . nalb_t('events') . " WHERE kind='pending'") : 0;
 	return array('name' => $u->display_name, 'today' => $c, 'regions' => $regions, 'categories' => $cats,
+		'owner' => $owner, 'pending' => $pending, 'synced' => get_option('nalb_portal_synced', ''),
 		'total' => (int) $wpdb->get_var("SELECT COUNT(*) FROM " . nalb_t('leads')),
 		'logout' => wp_logout_url(wp_login_url(nalb_portal_url())));
 }
@@ -305,6 +382,11 @@ function nalb_m_leads(WP_REST_Request $req) {
 			$args[] = $v;
 		}
 	}
+	if ($req->get_param('view') === 'calls') {      // people worth ringing, best first
+		$w[] = 'data LIKE %s';
+		$args[] = '%"phones":["%';
+		$w[] = "status NOT IN ('Do not contact','Unsubscribed','Bounced','Lost','Won')";
+	}
 	$page = max(1, (int) $req->get_param('page'));
 	$per = 60;
 	$where = implode(' AND ', $w);
@@ -318,7 +400,8 @@ function nalb_m_leads(WP_REST_Request $req) {
 		$out[] = array('domain' => $r['domain'], 'name' => $r['name'], 'level' => $r['level'], 'status' => $r['status'],
 			'region' => $r['region'], 'category' => $r['category'], 'city' => $d['city'] ?? '',
 			'phone' => $d['phones'][0] ?? '', 'email' => $d['emails'][0] ?? '', 'why' => $d['why'] ?? '',
-			'viewed' => !empty($d['viewed']));
+			'viewed' => !empty($d['viewed']), 'mail' => $d['mail'] ?? '', 'called' => !empty($d['called']),
+			'local_time' => $d['local_time'] ?? '', 'good_time' => !empty($d['good_time']));
 	}
 	return array('leads' => $out, 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / $per)));
 }
@@ -375,7 +458,8 @@ function nalb_m_email(WP_REST_Request $req) {
 	if (strlen($subject) < 3 || strlen($body) < 30) {
 		return new WP_Error('nalb_short', 'Write a subject and a proper message.', array('status' => 400));
 	}
-	$id = nalb_add_action($d, 'email', array('to' => $to, 'subject' => $subject, 'body' => $body));
+	$id = nalb_add_action($d, 'email', array('to' => $to, 'subject' => $subject, 'body' => $body,
+		'owner' => current_user_can('manage_options')));
 	return array('id' => $id, 'queued' => true);
 }
 

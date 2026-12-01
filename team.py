@@ -54,6 +54,10 @@ def _draft_for(db, cfg, lead, s) -> dict:
     return {"subject": O._fill(subj, lead, s), "body": O._fill(body, lead, s)}
 
 
+_MAIL: dict = {}
+_CALLED: set = set()
+
+
 def lead_record(db, cfg, lead, why_map, viewed, s) -> dict:
     import calls as C
     import outreach as O
@@ -86,6 +90,7 @@ def lead_record(db, cfg, lead, why_map, viewed, s) -> dict:
         "review": review, "viewed": lead["domain"] in viewed, "script": script,
         "draft": _draft_for(db, cfg, lead, s), "notes": st.get("notes") or "",
         "blocked": status in ("do_not_contact", "unsubscribed") or bool(lead.get("no_solicit")),
+        "mail": _MAIL.get(lead["domain"], "Not emailed"), "called": lead["domain"] in _CALLED,
     }
     h = hashlib.sha1(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:16]
     rec["local_time"], rec["good_time"] = when, ok
@@ -117,6 +122,10 @@ def push_leads(db, cfg, full: bool = False) -> dict:
     leads = shared_leads(db, cfg)
     why = {r["domain"]: (r["prio"], r["why"]) for r in C.call_list(db, limit=100000)}
     viewed = {r[0] for r in db.q("SELECT domain FROM tasks WHERE kind='viewed'")}
+    _MAIL.clear()
+    _MAIL.update(C.email_info(db))
+    _CALLED.clear()
+    _CALLED.update(d for (d,) in db.q("SELECT DISTINCT domain FROM calls"))
     hashes = json.loads(db.get_kv("portal_hashes", "{}") or "{}")
     if full:
         hashes = {}
@@ -219,7 +228,7 @@ def _queue_email(db, cfg, lead, a, by) -> str:
         if not mid:
             return "not sent: this lead can't be emailed"
     db.x("UPDATE messages SET campaign_id=? WHERE id=?", (_campaign_for(db, by), mid))
-    if settings(cfg)["approve"]:
+    if settings(cfg)["approve"] and not d.get("owner"):     # you, on your phone: no approval needed
         return "waiting for approval"
     O.update_message(db, mid, status="approved", approved_at=W.now(), error=None)
     db.x("UPDATE messages SET auto_send=1 WHERE id=?", (mid,))
@@ -236,6 +245,23 @@ def pull_actions(db, cfg) -> dict:
     results = {}
     leads = {}
     for a in acts:
+        if a.get("kind") in ("approve", "cancel"):           # you approved / skipped emails on your phone
+            ids = [int(i) for i in (a.get("data") or {}).get("ids") or []]
+            n = 0
+            for mid in ids:
+                r = db.q("SELECT status FROM messages WHERE id=?", (mid,))
+                if not r or r[0][0] not in ("draft", "approved", "failed"):
+                    continue
+                if a["kind"] == "approve":
+                    O.update_message(db, mid, status="approved", approved_at=W.now(), error=None)
+                    db.x("UPDATE messages SET auto_send=1 WHERE id=?", (mid,))
+                else:
+                    O.update_message(db, mid, status="cancelled")
+                n += 1
+            if a["kind"] == "approve":
+                out["emails"] += n
+            results[a["id"]] = f"{a['kind']}d {n}"
+            continue
         dom = a.get("domain")
         if dom not in leads:
             r = db.lead_records("s.domain=?", [dom])
@@ -274,6 +300,23 @@ def pull_actions(db, cfg) -> dict:
     return out
 
 
+def push_pending(db, cfg) -> int:
+    """Emails waiting for your approval, so you can approve them from your phone."""
+    import calls as C
+    import outreach as O
+    names = {l["domain"]: C.clean_name(l) for l in db.lead_records()}
+    rows = db.q("SELECT id, domain, step, to_addr, subject, body FROM messages WHERE status='draft' "
+                "ORDER BY step, id LIMIT 200")
+    items = [{"id": mid, "domain": dom, "name": names.get(dom, dom), "step": step, "to": to,
+              "subject": subj, "body": (body or "")[:2500]} for mid, dom, step, to, subj, body in rows]
+    h = hashlib.sha1(json.dumps([i["id"] for i in items]).encode()).hexdigest()
+    if h == db.get_kv("portal_pending_hash", ""):
+        return len(items)
+    _api(cfg, "POST", "/portal/pending", {"items": items})
+    db.set_kv("portal_pending_hash", h)
+    return len(items)
+
+
 def team_list(cfg) -> dict:
     return _api(cfg, "GET", "/portal/team") or {}
 
@@ -287,5 +330,9 @@ def sync(db, cfg, full: bool = False) -> dict:
     if full:
         db.set_kv("portal_full_at", W.now())
     out["events"] = push_events(db, cfg)
+    try:
+        out["pending"] = push_pending(db, cfg)
+    except Exception as e:
+        W.log(f"Portal: couldn't share emails waiting for approval: {e}")
     db.set_kv("portal_synced_at", W.now())
     return out
