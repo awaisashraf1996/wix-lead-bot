@@ -742,12 +742,12 @@ class App:
                 cid = O.new_campaign(self.db, "Earlier emails")
                 O.tag_campaign(self.db, cid, [r[0] for r in rows])
             self.db.set_kv("campaigns_v1", "1")
-        if not self.db.get_kv("subject_v2", ""):
+        if not self.db.get_kv("subject_v3", ""):
             try:
                 O.resubject_waiting(self.db, self.cfg)
             except Exception:
                 pass
-            self.db.set_kv("subject_v2", "1")
+            self.db.set_kv("subject_v3", "1")
         if not self.db.get_kv("campaigns_merge_v1", ""):
             try:
                 O.merge_todays_campaigns(self.db)

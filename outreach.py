@@ -88,7 +88,7 @@ BOOKING_CATEGORIES = {
     "cleaning_movers", "auto_services",
 }
 
-SUBJECT = "Regarding Your Website - {business}"     # every email; follow-ups reply in the same thread
+SUBJECT = "Regarding Your Website on Wix - {business}"     # every email; follow-ups reply in the same thread
 
 TEMPLATES = {
     1: (SUBJECT,

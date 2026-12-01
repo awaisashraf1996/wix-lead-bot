@@ -236,7 +236,7 @@ Write JSON with these keys:
 "talking_points": 3-5 short bullet strings for the sales call, in the same plain, design-focused language,
 "objections": 2-3 likely objections with a one-line answer each, as strings,
 "followup_ideas": 3 strings, one fresh design-focused idea for each follow-up email (day 3, 7, 14),
-"subject": always exactly "Regarding Your Website - <business name>",
+"subject": always exactly "Regarding Your Website on Wix - <business name>",
 "email": the cold email body. Rules: 60-100 words, plain text. Open with "I was looking at your website and
 noticed..." then the 2 most visible problems as short bullet lines starting with "• ", each saying in plain words
 what a customer experiences (e.g. "• On a phone there's no button to call or book you."). Say you have already
@@ -403,7 +403,7 @@ asked. Start with "Hi {{greeting}}," and end with:
 {s['company']} · Wix Legend Partner
 {s['website']}
 
-Reply ONLY with JSON: {{"subject": "Regarding Your Website - <business name>", "body": "the email"}}"""
+Reply ONLY with JSON: {{"subject": "Regarding Your Website on Wix - <business name>", "body": "the email"}}"""
     out = ask(cfg, prompt, temperature=0.6)
     if not isinstance(out, dict) or not out.get("body"):
         raise RuntimeError("Gemini's answer was missing the email.")
