@@ -10,7 +10,8 @@ import re
 
 import wixbot as W
 
-NETWORKS = {"instagram": "Instagram", "facebook": "Facebook"}
+NETWORKS = {"instagram": "Instagram", "facebook": "Facebook", "form": "Contact form", "sms": "Text message"}
+SOCIAL = ("instagram", "facebook")
 
 
 def links(lead: dict) -> dict:
@@ -21,7 +22,7 @@ def links(lead: dict) -> dict:
             continue
         k, v = part.split(":", 1)
         k, v = k.strip().lower(), v.strip()
-        if k in NETWORKS and v.startswith("http") and k not in out:
+        if k in SOCIAL and v.startswith("http") and k not in out:
             out[k] = v
     return out
 
@@ -42,6 +43,42 @@ def chat_url(network: str, url: str) -> str:
     return url
 
 
+def channels(lead: dict) -> dict:
+    """Every way to reach this lead by hand: Instagram, Facebook, their website's contact form, a text."""
+    import calls as C
+    out = dict(links(lead))
+    site = lead.get("final_url") or lead.get("website") or ""
+    if site and not lead.get("no_solicit"):
+        out["form"] = site
+    ph = C.phones(lead)
+    if ph:
+        out["sms"] = ph[0]
+    return out
+
+
+def contact_page(site: str) -> str:
+    """Their contact page if it exists (Wix sites usually have /contact), otherwise the homepage."""
+    import requests
+    base = site.rstrip("/")
+    for path in ("/contact", "/contact-us", "/contactus", "/contact-1"):
+        try:
+            r = requests.get(base + path, timeout=5, allow_redirects=True,
+                             headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code == 200 and "404" not in (r.url or "") and len(r.text) > 2000:
+                return r.url
+        except Exception:
+            break
+    return site
+
+
+def sender_fields(cfg) -> list[tuple[str, str]]:
+    """What contact forms ask for: name, email, phone, website."""
+    import outreach as O
+    s = O.settings(cfg)
+    return [("Name", s["sender_name"]), ("Email", s.get("email") or ""),
+            ("Phone", O._say_phone(s.get("phone") or "")), ("Company", s["company"])]
+
+
 def message(db, cfg, lead: dict, network: str) -> str:
     import calls as C
     import outreach as O
@@ -55,7 +92,23 @@ def message(db, cfg, lead: dict, network: str) -> str:
     except Exception:
         review = ""
     name = C.clean_name(lead)
-    lines = [f"Hi {name}! I'm {s['sender_name'].split()[0]} from {s['company']}, a Wix Legend Partner.",
+    me = s["sender_name"].split()[0]
+    phone = O._say_phone(s.get("phone") or "")
+    if network == "sms":
+        return (f"Hi, this is {me} from {s['company']}, a Wix Legend Partner. I was looking at your website and "
+                f"noticed {first[0].lower() + first[1:]}. I have made a short report for you. If you are free, "
+                f"call me back on {phone} or book a time here: {s['calendly']}. Reply STOP and I won't text again.")
+    if network == "form":
+        lines = [f"Hi {name} team,",
+                 f"I was looking at your website and noticed {first[0].lower() + first[1:]}."
+                 + (f" There are a couple more things too: {pts[1][0].lower() + pts[1][1:].rstrip('.')}." if len(pts) > 1 else ""),
+                 "I have already made a short report for you showing what I would fix"
+                 + (f": {review}" if review else ".") + "",
+                 f"I'm {me} from {s['company']}, a Wix Legend Partner. If you are free anytime soon, just call me "
+                 f"back on {phone} or book a meeting directly here: {s['calendly']}",
+                 f"Thank you,\n{me}\n{s['company']}"]
+        return "\n\n".join(lines)
+    lines = [f"Hi {name}! I'm {me} from {s['company']}, a Wix Legend Partner.",
              f"I had a look at your website and noticed {first[0].lower() + first[1:]}."]
     if review:
         lines.append(f"I made you a free review with the fixes: {review}")

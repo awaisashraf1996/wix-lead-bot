@@ -47,6 +47,20 @@ def summary(db, cfg) -> dict:
             continue
         dms.append(lead)
 
+    # contact forms: Super/Hot leads we can't email, and emailed people who haven't answered
+    forms = []
+    for lead in recs:
+        if lead["level"] not in ("super", "hot") or lead.get("no_solicit"):
+            continue
+        st = status.get(lead["domain"], "new")
+        if st in DONE_STATUSES or "form" not in SO.channels(lead) or SO.sent_before(db, lead, "form"):
+            continue
+        f = (first.get(lead["domain"]) or "")[:10]
+        no_email = not O.best_email(lead)
+        if (no_email and st == "new") or (f and f <= cutoff):
+            forms.append(lead)
+    forms.sort(key=lambda l: (bool((first.get(l["domain"]) or "")), l["level"] != "super", -(l.get("score") or 0)))
+
     # new leads ready for a first email
     new = [l for l in recs if l["level"] in ("super", "hot") and not O.can_contact(db, l)]
     new.sort(key=lambda l: (l["level"] != "super", -(l.get("score") or 0)))
@@ -58,6 +72,6 @@ def summary(db, cfg) -> dict:
     dms_today = db.q("SELECT COUNT(*) FROM kv WHERE key LIKE 'dm:%' AND value LIKE ?", (today + "%",))[0][0]
     calls_today = db.q("SELECT COUNT(*) FROM calls WHERE called_at LIKE ?", (today + "%",))[0][0]
     return {"replies": replies, "hot_calls": hot_calls, "follow_calls": follow_calls, "cold_calls": cold_calls,
-            "dms": dms, "new": new, "followups_queued": queued,
+            "dms": dms, "forms": forms, "new": new, "followups_queued": queued,
             "today": {"first": sent_today.get("first", 0), "follow": sent_today.get("follow", 0),
                       "calls": calls_today, "dms": dms_today}}

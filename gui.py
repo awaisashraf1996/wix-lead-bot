@@ -1015,50 +1015,160 @@ class App:
         except Exception as e:
             self.toast(f"Preview failed: {e}")
 
-    def social_dialog(self, lead):
-        """Write a short message, copy it, open their Instagram/Facebook chat. You press Send."""
-        nets = SO.links(lead)
+    def social_dialog(self, lead, only=None):
+        """Reach a lead by hand: Instagram, Facebook, their contact form or a text. The message is
+        written for you and copied; you paste it and press Send yourself."""
+        nets = SO.channels(lead)
+        if only:
+            nets = {k: v for k, v in nets.items() if k == only}
         if not nets:
-            return messagebox.showinfo("Message", "No Instagram or Facebook page found for this lead.")
+            return messagebox.showinfo("Message", "No Instagram, Facebook, website or phone number for this lead.")
         win = tk.Toplevel(self.root)
         win.title(f"Message {C.clean_name(lead)}")
         win.configure(bg=BG)
-        win.geometry("720x520")
+        win.geometry("760x600")
         win.transient(self.root)
         c = card(win, pad=18)
         c.pack(fill="both", expand=True, padx=12, pady=12)
         r = c.inner
         tk.Label(r, text=f"Message {C.clean_name(lead)}", bg=CARD, fg=TEXT, font=F(14, "bold")).pack(anchor="w")
-        tk.Label(r, text="Edit if you like, then click a button: the message is copied and their chat opens. "
-                         "Paste it (Ctrl+V) and press Send yourself.", bg=CARD, fg=MUTED, font=F(9),
-                 wraplength=560, justify="left").pack(anchor="w", pady=(2, 10))
-        first = next(iter(nets))
+        icons = {"instagram": "📷", "facebook": "👍", "form": "📝", "sms": "💬"}
+        pick = tk.StringVar(value=next(iter(nets)))
+        row = tk.Frame(r, bg=CARD)
+        row.pack(anchor="w", pady=(6, 6))
+        for n in nets:
+            ttk.Radiobutton(row, text=f"{icons[n]} {SO.NETWORKS[n]}", value=n, variable=pick,
+                            command=lambda: show()).pack(side="left", padx=(0, 14))
+        hint = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), wraplength=680, justify="left", anchor="w")
+        hint.pack(fill="x")
         t = tk.Text(r, wrap="word", font=F(11), height=10, relief="flat", padx=12, pady=10,
                     highlightthickness=1, highlightbackground=BORDER)
+        t.pack(fill="both", expand=True, pady=(6, 0))
+        extra = tk.Frame(r, bg=CARD)
+        extra.pack(fill="x", pady=(8, 0))
+        info = tk.Label(r, bg=CARD, fg=AMBER, font=F(9), justify="left", anchor="w")
+        info.pack(fill="x", pady=(6, 0))
+        b = tk.Frame(r, bg=CARD)
+        b.pack(fill="x", pady=(10, 0))
+
+        def copy(text, what="Copied"):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+            self.toast(what, GREEN)
+
+        def show():
+            n = pick.get()
+            t.delete("1.0", "end")
+            t.insert("1.0", SO.message(self.db, self.cfg, lead, n))
+            for w in list(extra.winfo_children()) + list(b.winfo_children()):
+                w.destroy()
+            hint.config(text={
+                "form": "Copies the message and opens their contact page. Fill in the form with your details "
+                        "(click a chip below to copy each one), paste the message and press Send yourself.",
+                "sms": f"Copies the text. Open your Call.com app, start a text to {C.pretty(nets.get('sms', ''))}, "
+                       "paste and send. Only text people who gave you their number or asked for a text.",
+            }.get(n, "Copies the message and opens their chat. Paste it (Ctrl+V) and press Send yourself."))
+            if n == "form":
+                for lab, val in SO.sender_fields(self.cfg):
+                    if val:
+                        Btn(extra, text=f"📋 {lab}", command=lambda v=val, l=lab: copy(v, f"{l} copied")).pack(
+                            side="left", padx=(0, 6))
+            if n == "sms":
+                tk.Label(extra, text=C.pretty(nets["sms"]), bg=CARD, fg=TEXT, font=F(18, "bold")).pack(side="left")
+                Btn(extra, text="📋 Copy number", command=lambda: copy(nets["sms"], "Number copied")).pack(
+                    side="left", padx=10)
+            info.config(text=f"Already sent by {SO.NETWORKS[n]} on {SO.sent_before(self.db, lead, n)[:10]}."
+                        if SO.sent_before(self.db, lead, n) else "")
+            label = {"form": "Copy message and open contact page", "sms": "Copy text and mark as sent"}.get(
+                n, f"Copy and open {SO.NETWORKS[n]}")
+            Btn(b, text=f"{icons[n]}  {label}", style="Primary.TButton", command=go).pack(side="left")
+            Btn(b, text="Close", command=win.destroy).pack(side="right")
+
+        def go():
+            n = pick.get()
+            copy(t.get("1.0", "end").strip(), "Message copied")
+            if n == "form":
+                self.toast("Opening their contact page…")
+                self.run_job("Finding contact page", lambda: SO.contact_page(nets["form"]),
+                             after=lambda u: open_url(u or nets["form"]))
+            elif n != "sms":
+                open_url(SO.chat_url(n, nets[n]))
+            SO.log(self.db, self.cfg, lead, n)
+            if n != "form":
+                win.destroy()
+            else:
+                info.config(text="Marked as sent by contact form. Paste the message into their form and press Send.")
+        show()
+
+    def form_session(self, leads):
+        """Contact forms one after another: copy, open, fill, next."""
+        leads = [l for l in leads if "form" in SO.channels(l)]
+        if not leads:
+            return self.toast("Nobody to reach by contact form right now.")
+        win = tk.Toplevel(self.root)
+        win.title("Contact form session")
+        win.configure(bg=BG)
+        win.geometry("780x620")
+        c = card(win, pad=18)
+        c.pack(fill="both", expand=True, padx=12, pady=12)
+        r = c.inner
+        head = tk.Frame(r, bg=CARD)
+        head.pack(fill="x")
+        name = tk.Label(head, bg=CARD, fg=TEXT, font=F(15, "bold"), anchor="w")
+        name.pack(side="left")
+        prog = tk.Label(head, bg=CARD, fg=MUTED, font=F(10))
+        prog.pack(side="right")
+        sub = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), anchor="w")
+        sub.pack(fill="x", pady=(2, 6))
+        chips = tk.Frame(r, bg=CARD)
+        chips.pack(fill="x", pady=(0, 6))
+        for lab, val in SO.sender_fields(self.cfg):
+            if val:
+                Btn(chips, text=f"📋 {lab}", command=lambda v=val, l=lab: (
+                    self.root.clipboard_clear(), self.root.clipboard_append(v), self.toast(f"{l} copied", GREEN))).pack(
+                    side="left", padx=(0, 6))
+        t = tk.Text(r, wrap="word", font=F(11), height=11, relief="flat", padx=12, pady=10,
+                    highlightthickness=1, highlightbackground=BORDER)
         t.pack(fill="both", expand=True)
-        t.insert("1.0", SO.message(self.db, self.cfg, lead, first))
-        info = tk.Label(r, bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w")
-        info.pack(fill="x", pady=(8, 0))
-        done = [s_ for s_ in nets if SO.sent_before(self.db, lead, s_)]
-        if done:
-            info.config(text="Already messaged on " + ", ".join(SO.NETWORKS[d] for d in done)
-                        + ". Wait for a reply before messaging again.", fg=AMBER)
         b = tk.Frame(r, bg=CARD)
         b.pack(fill="x", pady=(12, 0))
+        pos = {"i": 0, "sent": 0}
 
-        def go(net):
-            msg = t.get("1.0", "end").strip()
+        def show():
+            for w in b.winfo_children():
+                w.destroy()
+            if pos["i"] >= len(leads):
+                win.destroy()
+                return self.toast(f"Contact form session done: {pos['sent']} sent.", GREEN)
+            lead = leads[pos["i"]]
+            name.config(text=C.clean_name(lead))
+            prog.config(text=f"{pos['i'] + 1} of {len(leads)}")
+            site = re.sub(r"^https?://(www\.)?", "", SO.channels(lead)["form"]).rstrip("/")
+            sub.config(text=f"{site} · {lead.get('city') or ''} {lead.get('region') or ''}")
+            t.delete("1.0", "end")
+            t.insert("1.0", SO.message(self.db, self.cfg, lead, "form"))
+            Btn(b, text="📝  Copy message, open contact page", style="Primary.TButton",
+                command=lambda: open_form(lead)).pack(side="left")
+            Btn(b, text="✓  Sent → next", style="Dark.TButton", command=lambda: done(lead)).pack(side="left", padx=8)
+            Btn(b, text="Skip →", command=nxt).pack(side="right")
+            Btn(b, text="Stop", command=win.destroy).pack(side="right", padx=6)
+
+        def open_form(lead):
             self.root.clipboard_clear()
-            self.root.clipboard_append(msg)
-            open_url(SO.chat_url(net, nets[net]))
-            SO.log(self.db, self.cfg, lead, net)
-            self.toast(f"Copied. {SO.NETWORKS[net]} is opening: paste the message and press Send.", GREEN)
-            win.destroy()
-        icons = {"instagram": "📷", "facebook": "👍"}
-        for net in nets:
-            Btn(b, text=f"{icons[net]}  Copy and open {SO.NETWORKS[net]}", style="Primary.TButton",
-                command=lambda n=net: go(n)).pack(side="left", padx=(0, 8))
-        Btn(b, text="Cancel", command=win.destroy).pack(side="right")
+            self.root.clipboard_append(t.get("1.0", "end").strip())
+            self.toast("Message copied. Opening their contact page…")
+            self.run_job("Finding contact page", lambda: SO.contact_page(SO.channels(lead)["form"]),
+                         after=lambda u: open_url(u or SO.channels(lead)["form"]))
+
+        def done(lead):
+            SO.log(self.db, self.cfg, lead, "form")
+            pos["sent"] += 1
+            nxt()
+
+        def nxt():
+            pos["i"] += 1
+            show()
+        show()
 
     def open_email(self, mid):
         """Jump to one email in Outreach and open it in its own window to check and send."""
@@ -2790,7 +2900,7 @@ class Profile:
         self.email_buttons(acts, lead)
         Btn(acts, text="Website",
                    command=lambda: open_url(lead.get("final_url") or lead.get("website"))).pack(side="left", padx=6)
-        if SO.links(lead):
+        if SO.channels(lead):
             Btn(acts, text="💬  Message", command=lambda: self.app.social_dialog(lead)).pack(side="left", padx=(0, 6))
         if C.phones(lead):
             Btn(acts, text="📞  Call", style="Dark.TButton",
@@ -4013,6 +4123,8 @@ class CallsPage(Page):
         Btn(tools, text="👤  Profile", command=self.profile).pack(side="left", padx=(0, 6))
         Btn(tools, text="💬  Message", command=lambda: self.lead and self.app.social_dialog(self.lead)).pack(
             side="left", padx=(0, 6))
+        Btn(tools, text="💬  Text", command=lambda: self.lead and self.app.social_dialog(self.lead, only="sms")).pack(
+            side="left", padx=(0, 6))
         Btn(tools, text="⧉  Pop out", command=self.pop_script).pack(side="left", padx=(0, 6))
         Btn(tools, text="↻  Rewrite", command=lambda: self.load_script(refresh=True)).pack(side="left")
         prow = tk.Frame(r, bg=CARD)
@@ -4400,8 +4512,13 @@ class TodayPage(Page):
                 "Emailed 2+ days ago, no answer, and they have Instagram or Facebook. Copy, open, next: about 10 seconds each.",
                 [C.clean_name(l) for l in d["dms"]], "💬  Start message session",
                 lambda: self.app.dm_session(d["dms"]))
+        section(len(d["forms"]), "5. Contact forms",
+                "Leads with no email address, and people emailed 2+ days ago with no answer. The app writes the message "
+                "and opens their contact page; you paste it and press Send. About 30 seconds each.",
+                [C.clean_name(l) for l in d["forms"]], "📝  Start contact form session",
+                lambda: self.app.form_session(d["forms"][:40]))
         start_n = min(len(d["new"]), 50)
-        section(len(d["new"]), "5. Start new leads",
+        section(len(d["new"]), "6. Start new leads",
                 f"Super and Hot leads with an email who haven't heard from you. Starts the next {start_n}: "
                 "you check the emails once and click Send. Follow-ups then run by themselves.",
                 [C.clean_name(l) for l in d["new"]], f"🚀  Start {start_n}",
@@ -4417,7 +4534,7 @@ class TodayPage(Page):
                 self.app.cfg.save()
                 self.app.toast("Follow-ups now send by themselves" if v.get() else "Follow-ups now wait for your approval")
             ttk.Checkbutton(parent, text="Send automatically", variable=v, command=flip).pack(side="right", padx=10)
-        section(d["followups_queued"], "6. Follow-up emails",
+        section(d["followups_queued"], "7. Follow-up emails",
                 "Day 3, 7 and 14 emails to people who haven't replied, written from your notes where you have them. "
                 "They stop by themselves when someone replies, books or unsubscribes.",
                 [], "📤  Send waiting now", lambda: self.app.leftovers_tick_once(), kind="Dark.TButton", extra=auto_box)
