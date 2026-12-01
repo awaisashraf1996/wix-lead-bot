@@ -4891,6 +4891,13 @@ class SettingsPage(Page):
                         "applies, e.g. Hostinger Business Starter: 1,000 a day)", variable=self.nolimit).grid(
             row=r, column=1, columnspan=2, sticky="w", pady=4)
         r += 1
+        tk.Label(f, text="My email plan allows (per 24 h)", bg=CARD).grid(row=r, column=0, sticky="w", pady=4)
+        self.capv = tk.StringVar()
+        ttk.Combobox(f, textvariable=self.capv, width=26, state="readonly",
+                     values=["100 · Hostinger free email", "1000 · Hostinger Business Starter",
+                             "3000 · Hostinger Business Premium", "2000 · Google Workspace",
+                             "0 · Don't limit"]).grid(row=r, column=1, columnspan=2, sticky="w")
+        r += 1
         self.warm = tk.BooleanVar(value=True)
         ttk.Checkbutton(f, text="Warm up: start at 25 a day and add 5 each day up to 'Emails per day' "
                         "(drops back to 25 if many emails bounce)", variable=self.warm).grid(
@@ -5181,6 +5188,10 @@ class SettingsPage(Page):
         self.bh.set(bool(s["business_hours_only"]))
         self.warm.set(bool(s.get("warmup", True)))
         self.nolimit.set(bool(s.get("no_limit")))
+        cap = int(s.get("mailbox_cap") or 0)
+        self.capv.set(next((v for v in ("100 · Hostinger free email", "1000 · Hostinger Business Starter",
+                                        "3000 · Hostinger Business Premium", "2000 · Google Workspace",
+                                        "0 · Don't limit") if int(v.split()[0]) == cap), f"{cap} · custom"))
         has = bool(S.get_secret(self.app.cfg, "smtp_password"))
         self.pwstate.config(text="saved (encrypted)" if has else "not set", fg=GREEN if has else RED)
         self.apppw.set("")
@@ -5435,6 +5446,10 @@ class SettingsPage(Page):
         s["business_hours_only"] = self.bh.get()
         s["warmup"] = self.warm.get()
         s["no_limit"] = self.nolimit.get()
+        try:
+            s["mailbox_cap"] = int((self.capv.get() or "100").split()[0])
+        except ValueError:
+            s["mailbox_cap"] = 100
         if s["delay_max"] < s["delay_min"]:
             s["delay_max"] = s["delay_min"]
         self.app.cfg.save()

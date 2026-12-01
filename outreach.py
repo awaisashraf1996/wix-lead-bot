@@ -73,6 +73,7 @@ DEFAULTS = {
     "phone": "+1 310 565 3789",
     "wp_move_offer": "",
     "no_limit": False,
+    "mailbox_cap": 100,     # what your email plan allows per 24 hours (Hostinger free email: 100)
     "auto_followups": True,
     "proof_line": "Wix Legend Partner · About 2,000 projects in 8 years · 24/7 support · Fixed written quote",
     "portfolio_url": "https://nadevelopers.com/portfolio",
@@ -808,6 +809,21 @@ def daily_limit(db: W.DB, cfg) -> int:
     """Today's sending limit. With warm-up on, it starts at 25 and rises by 5 each day
     you send, up to your 'Emails per day' setting; too many bounces send it back to 25."""
     s = settings(cfg)
+    return min(_app_limit(db, s), _mailbox_room(db, s))
+
+
+def _mailbox_room(db, s) -> int:
+    """Your email plan's own cap counts the last 24 hours, not the calendar day. Going over it
+    gets the mailbox blocked (replies to clients included), so the app stops 3 short."""
+    cap = int(s.get("mailbox_cap") or 0)
+    if cap <= 0:
+        return 100000
+    since = (dt.datetime.now() - dt.timedelta(hours=24)).isoformat(timespec="seconds")
+    last24 = db.q("SELECT COUNT(*) FROM messages WHERE status='sent' AND sent_at >= ?", (since,))[0][0]
+    return max(0, sent_today(db) + (cap - 3) - last24)
+
+
+def _app_limit(db, s) -> int:
     if s.get("no_limit"):
         return 100000          # your choice: only your mailbox's own limit applies
     target = max(1, int(s["daily_limit"]))
