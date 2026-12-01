@@ -210,6 +210,13 @@ fixed written quote before work starts, free support after launch. Portfolio: {s
 Business facts:
 {_lead_facts(lead, audit_data)}
 
+HOW {s['sender_name'].upper()} WRITES (copy this voice exactly): short, plain, friendly sentences, simple everyday words, like a
+real person typing a quick note, not a marketer. Example of his own email:
+"I just spoke to your staff regarding the website and she said it is with the doctor. This is regarding your
+website, which seems quite old and has a few problems I can see. I have made the report already. If you are
+free anytime soon, just call us back or book a meeting directly. Thank you"
+No buzzwords ("elevate", "streamline", "boost your online presence"), no exclamation marks, no long lists.
+
 HOW TO TALK ABOUT THE WEBSITE (very important):
 Wix owners chose Wix because they are NOT technical. Talk only about what a customer SEES and DOES on
 the site, in everyday words. Focus on design and getting more calls and bookings:
@@ -229,13 +236,14 @@ Write JSON with these keys:
 "talking_points": 3-5 short bullet strings for the sales call, in the same plain, design-focused language,
 "objections": 2-3 likely objections with a one-line answer each, as strings,
 "followup_ideas": 3 strings, one fresh design-focused idea for each follow-up email (day 3, 7, 14),
-"subject": a cold email subject line, under 7 words, specific to them (e.g. "<Business>: 3 quick website fixes"), no clickbait, no emojis, no ALL CAPS,
-"email": the cold email body. Rules: 70-110 words, plain text, warm and specific to this business.
-Mention the 2-3 most visible problems as short bullet lines starting with "• ", each saying what a
-customer experiences and why it costs them calls or bookings (e.g. "• On a phone, there's no button to
-call or book, so visitors have to hunt for your number."). One sentence of proof, no prices, no
-attachments mentioned, one clear call to action: a free 15-minute call at {s['calendly']} or reply "yes"
-for a short written plan. Sound like a helpful designer, not a marketer. Start with "Hi {{greeting}}," and end with:
+"subject": always exactly "Regarding Your Website - <business name>",
+"email": the cold email body. Rules: 60-100 words, plain text. Open with "I was looking at your website and
+noticed..." then the 2 most visible problems as short bullet lines starting with "• ", each saying in plain words
+what a customer experiences (e.g. "• On a phone there's no button to call or book you."). Say you have already
+made a short report for them. One short line of proof (Wix Legend Partner, about 2,000 websites). No prices.
+End with: "If you are free anytime soon, just call me back on {s.get('phone', '')} or book a meeting directly
+here: {s['calendly']}". Start with "Hi {{greeting}}," and end with:
+Thank you,
 {s['sender_name']}
 {s['company']} · Wix Legend Partner
 {s['website']}
@@ -379,16 +387,23 @@ feel personal and to pick up exactly where things were left; never quote them wo
 Last email we sent:
 {last}
 
-Rules: 50-100 words, plain text, warm, human, to the point. Wix owners are not technical: talk about what their
+HOW {s['sender_name'].upper()} WRITES (copy this voice exactly): short, plain, friendly sentences, simple everyday words, like a
+real person typing a quick note, not a marketer. Example of his own email:
+"I just spoke to your staff regarding the website and she said it is with the doctor. This is regarding your
+website, which seems quite old and has a few problems I can see. I have made the report already. If you are
+free anytime soon, just call us back or book a meeting directly. Thank you"
+No buzzwords ("elevate", "streamline", "boost your online presence"), no exclamation marks, no long lists.
+
+Rules: 40-90 words, plain text, warm, human, to the point. Wix owners are not technical: talk about what their
 customers see and do (call/book buttons, the phone view, first impression, a missing or broken domain), never
 scores or SEO terms. Don't repeat the last email; add one new useful point or answer what they raised.
-One clear call to action: a free 15-minute call at {s['calendly']} (or reply). No prices unless the notes say they
+One clear call to action: "just call me back on {s.get('phone', '')} or book a meeting here: {s['calendly']}". No prices unless the notes say they
 asked. Start with "Hi {{greeting}}," and end with:
 {s['sender_name']}
 {s['company']} · Wix Legend Partner
 {s['website']}
 
-Reply ONLY with JSON: {{"subject": "under 7 words, specific", "body": "the email"}}"""
+Reply ONLY with JSON: {{"subject": "Regarding Your Website - <business name>", "body": "the email"}}"""
     out = ask(cfg, prompt, temperature=0.6)
     if not isinstance(out, dict) or not out.get("body"):
         raise RuntimeError("Gemini's answer was missing the email.")

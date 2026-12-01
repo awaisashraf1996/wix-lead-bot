@@ -88,45 +88,48 @@ BOOKING_CATEGORIES = {
     "cleaning_movers", "auto_services",
 }
 
+SUBJECT = "Regarding Your Website - {business}"     # every email; follow-ups reply in the same thread
+
 TEMPLATES = {
-    1: ("{business}: 3 quick website fixes",
+    1: (SUBJECT,
         "Hi {greeting},\n\n"
-        "I took a quick look at {site} and found a few things that are probably costing you "
-        "customers:\n\n"
+        "I was looking at your website {site} and noticed it has a few problems that could be "
+        "costing you calls and bookings:\n\n"
         "{issues_bullets}\n\n"
-        "I'm {sender_name} from {company}. We're a Wix Legend Partner and have built about 2,000 "
-        "websites over 8 years, many for {category_plural} like you.\n\n"
-        "Would a free 15-minute call to walk you through the fixes be useful? My calendar: {calendly}\n\n"
-        "Or just reply \"yes\" and I'll send a short written plan instead.\n\n"
-        "{sender_name}\n{company} · Wix Legend Partner\n{website}"),
-    2: ("Re: {business}: 3 quick website fixes",
+        "I have already made a short report for you showing what I would fix. I'm {sender_name} from "
+        "{company}, a Wix Legend Partner, and we have built about 2,000 websites.\n\n"
+        "If you are free anytime soon, just call me back on {phone} or book a meeting directly here: "
+        "{calendly}\n\n"
+        "Thank you,\n{sender_name}\n{company} · Wix Legend Partner\n{website}"),
+    2: ("Re: " + SUBJECT,
         "Hi {greeting},\n\n"
-        "Just bringing this back to the top of your inbox. The fixes I mentioned for {site} are "
-        "quick wins, and most of them we can do without changing how you run the site day to day.\n\n"
-        "You'd get a fixed written quote before any work starts, so there are no surprises.\n\n"
-        "Worth a quick look together?\n\n"
-        "{sender_name}\n{company}"),
-    3: ("One quick tip for {business}",
+        "Just following up on my email about your website. The problems I found are easy to fix and "
+        "it won't change how you run your site day to day.\n\n"
+        "If you have a few minutes this week, just call me back on {phone} or book a time here: "
+        "{calendly}\n\n"
+        "Thank you,\n{sender_name}\n{company}"),
+    3: ("Re: " + SUBJECT,
         "Hi {greeting},\n\n"
-        "Here's one thing you can fix today, even if we never work together:\n\n"
+        "One quick tip for your website that you can use even if we never work together:\n\n"
         "{quick_win}\n\n"
-        "If you'd like to see what we do for {category_plural}, here's some recent work: {portfolio}\n\n"
+        "You can see some of our recent work here: {portfolio}\n\n"
         "{offer}"
-        "{sender_name}\n{company}"),
-    4: ("Should I close your file?",
+        "If you would like us to take care of it, call me on {phone} or book a meeting: {calendly}\n\n"
+        "Thank you,\n{sender_name}\n{company}"),
+    4: ("Re: " + SUBJECT,
         "Hi {greeting},\n\n"
-        "I haven't heard back, so I'll assume the timing isn't right and won't keep emailing.\n\n"
-        "If improving {site} becomes a priority later, just reply to this email and I'll pick it "
-        "up from there.\n\n"
+        "I haven't heard back, so I guess the timing isn't right and I won't keep emailing you.\n\n"
+        "If you want to update your website later, just reply to this email or call me on {phone} "
+        "and I'll pick it up from there.\n\n"
         "{offer}"
         "All the best,\n{sender_name}\n{company}"),
-    5: ("Checking back about {business}'s website",
+    5: (SUBJECT,
         "Hi {greeting},\n\n"
-        "A while ago you mentioned the timing wasn't right, so I'm checking back as promised.\n\n"
-        "If updating {site} is on your list now, I'd be happy to show you what I'd change. "
-        "It's a free 15-minute call and you'll get a fixed written quote afterwards.\n\n"
+        "A while ago you said the timing wasn't right, so I'm checking back as promised.\n\n"
+        "If updating your website is on your list now, I'm happy to show you what I would change. "
+        "Just call me on {phone} or book a meeting here: {calendly}\n\n"
         "{offer}"
-        "{sender_name}\n{company}"),
+        "Thank you,\n{sender_name}\n{company}"),
 }
 
 # Proof from nadevelopers.com (edit in Settings > Your details)
@@ -293,6 +296,11 @@ def testimonial_for(domain: str, s: dict) -> tuple[str, str] | None:
     return tuple(items[sum(map(ord, domain or "x")) % len(items)])
 
 
+def _say_phone(p: str) -> str:
+    d = re.sub(r"\D", "", p)[-10:]
+    return f"({d[:3]}) {d[3:6]}-{d[6:]}" if len(d) == 10 else p
+
+
 def _fill(text: str, lead: dict, s: dict) -> str:
     pts = _issue_points(lead)
     import calls as C
@@ -321,6 +329,7 @@ def _fill(text: str, lead: dict, s: dict) -> str:
         "issues_bullets": "\n".join(f"• {p}" for p, _ in pts[:3]),
         "quick_win": pts[0][1], "calendly": s["calendly"], "company": s["company"],
         "sender_name": s["sender_name"], "website": s["website"],
+        "phone": _say_phone(s.get("phone") or ""),
         "postal_address": s["postal_address"],
     }
     try:
@@ -349,6 +358,10 @@ def make_draft(db: W.DB, cfg, lead: dict, step: int = 1, to_addr: str | None = N
         body = _fill(tbody, lead, s)
     else:
         body = body.replace("{greeting}", _fill("{greeting}", lead, s))
+    if step in (1, 5):
+        subject = _fill(SUBJECT, lead, s)
+    elif step in (2, 3, 4):
+        subject = _fill("Re: " + SUBJECT, lead, s)
     body = body.rstrip() + _fill(FOOTER, lead, s)
     with db.lock:
         cur = db.conn.execute(
@@ -536,6 +549,22 @@ def campaign_for_today(db: W.DB, name: str, reuse: bool = True) -> int:
                      (f" +{len(states) - 6}" if len(states) > 6 else "") + f" · {day}", cid))
             return cid
     return new_campaign(db, name)
+
+
+def resubject_waiting(db: W.DB, cfg) -> int:
+    """One-time: emails written but not sent yet get the new subject line."""
+    st = settings(cfg)
+    recs = {l["domain"]: l for l in db.lead_records()}
+    n = 0
+    for mid, dom, step in db.q("SELECT id, domain, step FROM messages WHERE status IN ('draft','approved','failed') "
+                               "AND step BETWEEN 1 AND 5"):
+        lead = recs.get(dom)
+        if not lead:
+            continue
+        subj = _fill(("Re: " if step in (2, 3, 4) else "") + SUBJECT, lead, st)
+        db.x("UPDATE messages SET subject=? WHERE id=?", (subj, mid))
+        n += 1
+    return n
 
 
 def merge_todays_campaigns(db: W.DB) -> None:
