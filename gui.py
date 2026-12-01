@@ -1279,7 +1279,10 @@ class App:
                             self.q.put(("log", f"Phone assistant: {e}"))
                     if T.enabled(self.cfg):
                         try:
-                            t = T.sync(self.db, self.cfg)["pulled"]
+                            res = T.sync(self.db, self.cfg)
+                            t = res["pulled"]
+                            if res.get("plugin"):
+                                self.q.put(("toast", f"Website plugin updated to {res['plugin']}"))
                             bits = [f"{t['emails']} email{'s' if t['emails'] != 1 else ''} to send" if t["emails"] else "",
                                     f"{t['approval']} email{'s' if t['approval'] != 1 else ''} waiting for your approval"
                                     if t["approval"] else "",

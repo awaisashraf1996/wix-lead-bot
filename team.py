@@ -302,6 +302,26 @@ def pull_actions(db, cfg) -> dict:
     return out
 
 
+def keep_plugin_updated(db, cfg) -> str:
+    """Every few hours, ask the website to install the newest NA Lead Bot Bridge from GitHub."""
+    last = db.get_kv("plugin_update_check", "")
+    try:
+        if last and (dt.datetime.now() - dt.datetime.fromisoformat(last)).total_seconds() < 3 * 3600:
+            return ""
+    except Exception:
+        pass
+    db.set_kv("plugin_update_check", dt.datetime.now().isoformat(timespec="seconds"))
+    try:
+        r = _api(cfg, "POST", "/portal/self-update", {}) or {}
+    except Exception as e:
+        W.log(f"Website plugin: couldn't check for updates ({e})")
+        return ""
+    if r.get("updated"):
+        W.log(f"Website plugin updated {r.get('from')} → {r.get('version')}")
+        return r.get("version") or ""
+    return ""
+
+
 def push_pending(db, cfg) -> int:
     """Emails waiting for your approval, so you can approve them from your phone."""
     import calls as C
@@ -337,4 +357,5 @@ def sync(db, cfg, full: bool = False) -> dict:
     except Exception as e:
         W.log(f"Portal: couldn't share emails waiting for approval: {e}")
     db.set_kv("portal_synced_at", W.now())
+    out["plugin"] = keep_plugin_updated(db, cfg)
     return out

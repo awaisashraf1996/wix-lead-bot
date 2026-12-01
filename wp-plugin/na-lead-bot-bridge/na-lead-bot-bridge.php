@@ -2,7 +2,7 @@
 /**
  * Plugin Name: NA Lead Bot Bridge
  * Description: Connects Wix Lead Bot to this site: private audit pages for leads (with view alerts), website inquiries, portfolio and testimonials, the announcement offer, draft projects for won clients, a lead portal for your marketing person (/lead-portal/), and Ava, a phone assistant that answers calls to your Twilio number.
- * Version: 1.3.1
+ * Version: 1.4.0
  * Author: NA Developers
  * Requires at least: 5.6
  * Requires PHP: 7.4
@@ -12,10 +12,11 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
-define('NALB_VERSION', '1.3.1');
+define('NALB_VERSION', '1.4.0');
 define('NALB_DIR', plugin_dir_path(__FILE__));
 require_once NALB_DIR . 'portal.php';
 require_once NALB_DIR . 'voice.php';
+require_once NALB_DIR . 'updater.php';
 
 /* --------------------------------------------------------------------------
  * Audit pages: nadevelopers.com/audit/<business>-<code>/
