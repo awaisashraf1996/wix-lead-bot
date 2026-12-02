@@ -38,21 +38,23 @@ DB_PATH = os.path.join(W.HERE, "wixbot.sqlite")
 CFG_PATH = os.path.join(W.HERE, "config.json")
 OUT_DIR = os.path.join(W.HERE, "output")
 
-NAVY, TEAL, RED = "#16212D", "#1E91A8", "#E8222B"
-TEAL_DARK, RED_DARK = "#167487", "#C41A22"
+# "Muse" look: soft lavender-white, violet→indigo accents
+NAVY, TEAL, RED = "#1B1830", "#7C3AED", "#E5484D"
+TEAL_DARK, RED_DARK = "#6D28D9", "#C9363B"
+GRAD = ("#A855F7", "#6366F1")       # primary buttons: violet → indigo
 GREEN, AMBER = "#1F9D55", "#F08C2E"
 LEVEL_COLOR = {k: v[1] for k, v in W.LEVELS.items()}
 THEMES = {
-    "light": dict(BG="#F4F6F9", CARD="#FFFFFF", BORDER="#E3E8EF", MUTED="#6B7785", TEXT="#16212D",
-                  SOFT="#F8FAFC", HOVER="#EEF6F8", ACTIVE="#E3F2F5", INFO="#F3FAFB", INFO_BORDER="#D5EBF0",
-                  WARN_BG="#FDE7E8", TROUGH="#E9EEF3", TREE_HEAD="#F1F4F8", SEL="#CDEBF1", BTN="#EDF1F5",
-                  BTN_HOVER="#E0E6ED", ACCENT_TXT=TEAL_DARK,
-                  TINT={"super": "#FFF6F6", "hot": "#FFF9F2", "normal": "#FFFFFF"}),
-    "dark": dict(BG="#0E151D", CARD="#17212B", BORDER="#26323F", MUTED="#93A1B0", TEXT="#E6EDF3",
-                 SOFT="#1C2733", HOVER="#1E2C38", ACTIVE="#123744", INFO="#152A33", INFO_BORDER="#1F4553",
-                 WARN_BG="#3A1E22", TROUGH="#26323F", TREE_HEAD="#1C2733", SEL="#16495A", BTN="#24313E",
-                 BTN_HOVER="#2E3D4C", ACCENT_TXT="#7FD3E6",
-                 TINT={"super": "#3A1E23", "hot": "#382A1C", "normal": "#17212B"}),
+    "light": dict(BG="#F7F7FB", CARD="#FFFFFF", BORDER="#ECEAF3", MUTED="#6E6B80", TEXT="#1B1830",
+                  SOFT="#FAF9FD", HOVER="#F4F0FF", ACTIVE="#EEE8FF", INFO="#F7F3FF", INFO_BORDER="#E4DAFB",
+                  WARN_BG="#FDE8EA", TROUGH="#ECEAF3", TREE_HEAD="#F6F4FB", SEL="#E7DEFF", BTN="#F1EEF8",
+                  BTN_HOVER="#E8E3F5", ACCENT_TXT="#6D28D9",
+                  TINT={"super": "#FFF6F8", "hot": "#FFFAF3", "normal": "#FFFFFF"}),
+    "dark": dict(BG="#100E1A", CARD="#1A1726", BORDER="#2A2638", MUTED="#9C97B0", TEXT="#ECEAF5",
+                 SOFT="#1F1B2D", HOVER="#251F3A", ACTIVE="#2E2550", INFO="#211B36", INFO_BORDER="#3A2F63",
+                 WARN_BG="#3A1E25", TROUGH="#2A2638", TREE_HEAD="#1F1B2D", SEL="#3B2C6E", BTN="#26223A",
+                 BTN_HOVER="#30294A", ACCENT_TXT="#C4B5FD",
+                 TINT={"super": "#3A1E28", "hot": "#382A1F", "normal": "#1A1726"}),
 }
 THEME = "light"
 BG = CARD = BORDER = MUTED = TEXT = SOFT = HOVER = ACTIVE = INFO = INFO_BORDER = ""
@@ -264,7 +266,7 @@ class Btn(tk.Canvas):
                 "dark": (NAVY if light else "#2B3D50", "#24384C" if light else "#36506A"),
                 "warn": (AMBER, "#D9771F")}[self.kind]
         fill = base[1] if self._hover else base[0]
-        shadow = "#0F5A69" if self.kind == "primary" else ("#9E1419" if self.kind == "danger" else
+        shadow = "#4C1D95" if self.kind == "primary" else ("#9E1419" if self.kind == "danger" else
                                                            ("#0B121A" if self.kind == "dark" else "#B85F12"))
         return (fill, fill, "#FFFFFF", "#FFFFFF", shadow)
 
@@ -286,10 +288,13 @@ class Btn(tk.Canvas):
             self._bw = width
         w = getattr(self, "_bw", 0) or (self.winfo_width() if self.winfo_width() > 10 else int(float(self.cget("width"))))
         h = max(self.H, self.winfo_height() if self.winfo_height() > 10 else self.H)
-        r = 9
+        r = 10
         fill, border, fg, ifg, shadow = self._colors()
         press = 1 if self._down and self._state != "disabled" else 0
-        if shadow and not press:
+        if self.kind == "primary" and self._state != "disabled":
+            self._gradient(w, h, r, press)
+            cy = h / 2 + press - (0 if press else 1)
+        elif shadow and not press:
             self.create_polygon(self._rr(1, 2, w - 1, h - 1, r), smooth=True, fill=shadow, outline=shadow)
             self.create_polygon(self._rr(1, 1, w - 1, h - 3, r), smooth=True, fill=fill, outline=fill)
             cy = (h - 2) / 2
@@ -305,6 +310,26 @@ class Btn(tk.Canvas):
         else:
             self.create_text(w / 2, cy, text=label, fill=fg, font=self.font)
         super().configure(cursor="arrow" if self._state == "disabled" else "hand2")
+
+    @staticmethod
+    def _mix(a, b, t):
+        a, b = [int(a[i:i + 2], 16) for i in (1, 3, 5)], [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#%02x%02x%02x" % tuple(int(x + (y - x) * t) for x, y in zip(a, b))
+
+    def _gradient(self, w, h, r, press):
+        """Violet → indigo pill, like modern web buttons. Hover makes it a touch deeper."""
+        c0, c1 = GRAD
+        if self._hover:
+            c0, c1 = self._mix(c0, "#000000", .10), self._mix(c1, "#000000", .10)
+        y0, y1 = 1 + press, h - (1 if press else 3)
+        if not press:   # soft glow underneath
+            self.create_polygon(self._rr(2, 3, w - 2, h - 1, r), smooth=True, fill=self._mix(c1, "#FFFFFF", .55),
+                                outline="")
+        self.create_polygon(self._rr(1, y0, 2 * r + 2, y1, r), smooth=True, fill=c0, outline=c0)
+        self.create_polygon(self._rr(w - 2 * r - 2, y0, w - 1, y1, r), smooth=True, fill=c1, outline=c1)
+        span = max(1, w - 2 * r - 2)
+        for x in range(r + 1, w - r):
+            self.create_line(x, y0, x, y1 + 1, fill=self._mix(c0, c1, (x - r) / span))
 
     def _press(self, e):
         if self._state != "disabled":

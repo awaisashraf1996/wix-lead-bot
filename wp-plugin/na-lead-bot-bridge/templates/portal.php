@@ -22,8 +22,11 @@ $nalb_cfg = array(
 <link rel="manifest" href="<?php echo esc_url(rest_url('nalb/v1/manifest')); ?>">
 <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/awaisashraf1996/wix-lead-bot/main/assets/app192.png">
 <style>
-:root{--navy:#16212D;--teal:#1E91A8;--teal-d:#167487;--red:#E8222B;--amber:#F08C2E;--green:#1F9D55;
---bg:#F3F6F8;--card:#fff;--line:#E3E8ED;--text:#1B2733;--muted:#6B7785;--soft:#F7F9FB}
+:root{--navy:#1B1830;--teal:#7C3AED;--teal-d:#6D28D9;--red:#E5484D;--amber:#F08C2E;--green:#1F9D55;
+--bg:#F7F7FB;--card:#fff;--line:#ECEAF3;--text:#1B1830;--muted:#6E6B80;--soft:#FAF9FD;
+--grad:linear-gradient(90deg,#A855F7,#6366F1)}
+.card{border-radius:16px!important;box-shadow:0 1px 2px rgba(27,24,48,.04),0 8px 24px rgba(91,60,180,.06)}
+.btn{border-radius:10px!important}.chip{border-radius:999px!important}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{font:14px/1.45 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text)}
 a{color:var(--teal)}button,input,select,textarea{font:inherit}
@@ -61,7 +64,7 @@ h1{font-size:22px;margin:0 0 4px}.sub{color:var(--muted);margin-bottom:14px}
 .box{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .box .l{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin-bottom:4px}
 .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;color:var(--text);text-decoration:none;display:inline-flex;gap:6px;align-items:center}
-.btn:hover{background:var(--soft)}.btn.p{background:var(--teal);border-color:var(--teal);color:#fff}.btn.p:hover{background:var(--teal-d)}
+.btn:hover{background:var(--soft)}.btn.p{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 4px 14px rgba(124,58,237,.25)}.btn.p:hover{filter:brightness(.93)}
 .btn.d{background:var(--navy);border-color:var(--navy);color:#fff}.btn:disabled{opacity:.5;cursor:default}
 .phone{font-size:20px;font-weight:700;letter-spacing:.3px}
 ul.pts{margin:6px 0 0;padding-left:18px}ul.pts li{margin:4px 0}
