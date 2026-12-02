@@ -106,6 +106,28 @@ STATUS_COLOR = {"new": MUTED, "draft": "#7A5AF8", "emailed": TEAL, "replied": GR
                 "lost": "#9CA3AF", "no_reply": "#9CA3AF", "later": AMBER, "unsubscribed": RED,
                 "bounced": RED, "do_not_contact": RED}
 FONT = "Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans"
+FONT_SEMI = "Segoe UI Semibold" if sys.platform.startswith("win") else FONT
+
+
+def load_fonts() -> None:
+    """Use Inter (bundled, free font) for a cleaner, modern look. Falls back to Segoe UI."""
+    global FONT, FONT_SEMI
+    folder = os.path.join(ASSETS, "fonts")
+    files = [os.path.join(folder, f) for f in ("Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")]
+    if not all(os.path.exists(f) for f in files):
+        return
+    try:
+        if sys.platform.startswith("win"):
+            import ctypes
+            ok = all(ctypes.windll.gdi32.AddFontResourceExW(f, 0x10, 0) for f in files)   # private to this app
+            if not ok:
+                return
+        FONT, FONT_SEMI = "Inter", "Inter SemiBold"
+    except Exception:
+        pass
+
+
+load_fonts()
 
 YP_TERMS = {
     "dentist": "dentists", "chiropractor_physio": "chiropractors",
@@ -231,7 +253,7 @@ class Btn(tk.Canvas):
         import tkinter.font as tkfont
         self.kind = self.KINDS.get(style, "default")
         semi = sys.platform.startswith("win")
-        self.font = tkfont.Font(family="Segoe UI Semibold" if semi else FONT, size=10,
+        self.font = tkfont.Font(family=FONT_SEMI if semi else FONT, size=10,
                                 weight="normal" if semi else "bold")
         self.ifont = tkfont.Font(family=FONT, size=11)
         self._text, self._cmd, self._state, self._wchars, self._hover = text, command, state, width, False
@@ -382,6 +404,43 @@ def lim_txt(db, cfg, sep="/"):
     if O.settings(cfg).get("no_limit"):
         return " (no limit)"
     return f"{sep}{O.daily_limit(db, cfg)}"
+
+
+def draw_icon(c: tk.Canvas, key: str, col: str, size: int = 38) -> None:
+    """Crisp icons drawn as shapes, so they look the same on every PC (no missing-symbol boxes)."""
+    k = size / 38
+    P = lambda *xy: [v * k for v in xy]
+    soft = Btn._mix(col, "#FFFFFF", .86) if THEME == "light" else Btn._mix(col, "#000000", .55)
+    c.create_oval(*P(1, 1, 37, 37), fill=soft, outline=soft)
+    w = max(2, int(2.2 * k))
+    if key == "biz":            # shop front
+        c.create_polygon(*P(10, 15, 12, 10, 26, 10, 28, 15), fill=col, outline=col)
+        c.create_rectangle(*P(11, 16, 27, 28), outline=col, width=w)
+        c.create_rectangle(*P(16, 21, 22, 28), fill=col, outline=col)
+    elif key == "wix":          # globe
+        c.create_oval(*P(10, 10, 28, 28), outline=col, width=w)
+        c.create_oval(*P(15, 10, 23, 28), outline=col, width=w - 0.5)
+        c.create_line(*P(10, 19, 28, 19), fill=col, width=w - 0.5)
+    elif key == "super":        # star
+        import math
+        pts = []
+        for i in range(10):
+            r = 9.5 if i % 2 == 0 else 4.2
+            a = -math.pi / 2 + i * math.pi / 5
+            pts += P(19 + r * math.cos(a), 19.5 + r * math.sin(a))
+        c.create_polygon(pts, fill=col, outline=col, joinstyle="round")
+    elif key == "hot":          # flame
+        c.create_polygon(*P(19, 9, 25, 17, 26, 22, 24, 27, 19, 29, 14, 27, 12, 22, 14, 17, 16, 20, 17, 14),
+                         smooth=True, fill=col, outline=col)
+        c.create_polygon(*P(19, 19, 22, 23, 21, 27, 19, 28, 17, 27, 16, 24), smooth=True, fill=soft, outline=soft)
+    elif key == "emailed":      # envelope
+        c.create_rectangle(*P(10, 13, 28, 26), outline=col, width=w)
+        c.create_line(*P(10, 13, 19, 20.5, 28, 13), fill=col, width=w, joinstyle="round")
+    elif key == "replied":      # reply arrow
+        c.create_line(*P(26, 26, 26, 21, 23, 18, 12, 18), fill=col, width=w + 0.5, smooth=True, capstyle="round")
+        c.create_line(*P(16, 13, 11, 18, 16, 23), fill=col, width=w + 0.5, capstyle="round", joinstyle="round")
+    elif key == "won":          # check
+        c.create_line(*P(11, 19.5, 17, 25, 27, 13), fill=col, width=w + 1, capstyle="round", joinstyle="round")
 
 
 def card(parent, title: str | None = None, sub: str | None = None, pad=14):
@@ -1927,8 +1986,7 @@ class DashboardPage(Page):
             line.pack(fill="x")
             ic = tk.Canvas(line, width=38, height=38, bg=CARD, highlightthickness=0)
             ic.pack(side="right")
-            ic.create_oval(2, 2, 36, 36, fill=col, outline=col)
-            ic.create_text(19, 19, text=glyph, fill="white", font=F(13, "bold"))
+            draw_icon(ic, key, col)
             v = tk.Label(line, text="0", bg=CARD, fg=col, font=F(19, "bold"))
             v.pack(side="left", anchor="w")
             tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=F(9)).pack(anchor="w")
