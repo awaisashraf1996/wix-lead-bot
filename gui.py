@@ -38,23 +38,22 @@ DB_PATH = os.path.join(W.HERE, "wixbot.sqlite")
 CFG_PATH = os.path.join(W.HERE, "config.json")
 OUT_DIR = os.path.join(W.HERE, "output")
 
-# "Muse" look: soft lavender-white, violet→indigo accents
-NAVY, TEAL, RED = "#1B1830", "#7C3AED", "#E5484D"
-TEAL_DARK, RED_DARK = "#6D28D9", "#C9363B"
-GRAD = ("#A855F7", "#6366F1")       # primary buttons: violet → indigo
+NAVY, TEAL, RED = "#16212D", "#1E91A8", "#E8222B"
+TEAL_DARK, RED_DARK = "#167487", "#C41A22"
+GRAD = ("#27B3CC", "#16718A")       # primary buttons: your teal, light → deep
 GREEN, AMBER = "#1F9D55", "#F08C2E"
 LEVEL_COLOR = {k: v[1] for k, v in W.LEVELS.items()}
 THEMES = {
-    "light": dict(BG="#F7F7FB", CARD="#FFFFFF", BORDER="#ECEAF3", MUTED="#6E6B80", TEXT="#1B1830",
-                  SOFT="#FAF9FD", HOVER="#F4F0FF", ACTIVE="#EEE8FF", INFO="#F7F3FF", INFO_BORDER="#E4DAFB",
-                  WARN_BG="#FDE8EA", TROUGH="#ECEAF3", TREE_HEAD="#F6F4FB", SEL="#E7DEFF", BTN="#F1EEF8",
-                  BTN_HOVER="#E8E3F5", ACCENT_TXT="#6D28D9",
-                  TINT={"super": "#FFF6F8", "hot": "#FFFAF3", "normal": "#FFFFFF"}),
-    "dark": dict(BG="#100E1A", CARD="#1A1726", BORDER="#2A2638", MUTED="#9C97B0", TEXT="#ECEAF5",
-                 SOFT="#1F1B2D", HOVER="#251F3A", ACTIVE="#2E2550", INFO="#211B36", INFO_BORDER="#3A2F63",
-                 WARN_BG="#3A1E25", TROUGH="#2A2638", TREE_HEAD="#1F1B2D", SEL="#3B2C6E", BTN="#26223A",
-                 BTN_HOVER="#30294A", ACCENT_TXT="#C4B5FD",
-                 TINT={"super": "#3A1E28", "hot": "#382A1F", "normal": "#1A1726"}),
+    "light": dict(BG="#F4F6F9", CARD="#FFFFFF", BORDER="#E3E8EF", MUTED="#6B7785", TEXT="#16212D",
+                  SOFT="#F8FAFC", HOVER="#EEF6F8", ACTIVE="#E3F2F5", INFO="#F3FAFB", INFO_BORDER="#D5EBF0",
+                  WARN_BG="#FDE7E8", TROUGH="#E9EEF3", TREE_HEAD="#F1F4F8", SEL="#CDEBF1", BTN="#EDF1F5",
+                  BTN_HOVER="#E0E6ED", ACCENT_TXT=TEAL_DARK,
+                  TINT={"super": "#FFF6F6", "hot": "#FFF9F2", "normal": "#FFFFFF"}),
+    "dark": dict(BG="#0E151D", CARD="#17212B", BORDER="#26323F", MUTED="#93A1B0", TEXT="#E6EDF3",
+                 SOFT="#1C2733", HOVER="#1E2C38", ACTIVE="#123744", INFO="#152A33", INFO_BORDER="#1F4553",
+                 WARN_BG="#3A1E22", TROUGH="#26323F", TREE_HEAD="#1C2733", SEL="#16495A", BTN="#24313E",
+                 BTN_HOVER="#2E3D4C", ACCENT_TXT="#7FD3E6",
+                 TINT={"super": "#3A1E23", "hot": "#382A1C", "normal": "#17212B"}),
 }
 THEME = "light"
 BG = CARD = BORDER = MUTED = TEXT = SOFT = HOVER = ACTIVE = INFO = INFO_BORDER = ""
@@ -266,7 +265,7 @@ class Btn(tk.Canvas):
                 "dark": (NAVY if light else "#2B3D50", "#24384C" if light else "#36506A"),
                 "warn": (AMBER, "#D9771F")}[self.kind]
         fill = base[1] if self._hover else base[0]
-        shadow = "#4C1D95" if self.kind == "primary" else ("#9E1419" if self.kind == "danger" else
+        shadow = "#0F5A69" if self.kind == "primary" else ("#9E1419" if self.kind == "danger" else
                                                            ("#0B121A" if self.kind == "dark" else "#B85F12"))
         return (fill, fill, "#FFFFFF", "#FFFFFF", shadow)
 
