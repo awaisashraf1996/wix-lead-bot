@@ -220,6 +220,24 @@ def _issue_points(lead: dict) -> list[tuple[str, str]]:
     label = (W.load_categories().get(lead.get("category") or "", {}).get("label")
              or "your services").split("&")[0].strip().lower()
     out = []
+    wp = lead.get("platform") == "wordpress"
+    if wp:   # WordPress problems first: these worry owners most
+        m = re.search(r"WordPress hasn't been updated in a long time \(version ([\d.]+)\)", issues)
+        if m:
+            out.append((f"Your website runs an old version of WordPress ({m.group(1)}), which leaves it open to "
+                        "hackers and spam.",
+                        "Update WordPress, your theme and plugins (after a full backup), or let someone look "
+                        "after updates for you every month."))
+        if "very old code" in issues:
+            out.append(("The site runs very old code that makes it slow and can break on newer phones.",
+                        "Update your theme and switch off plugins you no longer use."))
+        m = re.search(r"About (\d+) plugins load", issues)
+        if m:
+            out.append((f"About {m.group(1)} plugins load on your homepage, which slows it down for visitors.",
+                        "Remove plugins you don't use and add a caching plugin."))
+        if "No secure padlock" in issues:
+            out.append(("There's no secure padlock (https), so browsers warn visitors your site is not secure.",
+                        "Turn on the free SSL certificate in your hosting account."))
     if "Free Wix address" in issues:
         out.append(("Your site is on a free wixsite.com address, which looks less "
                     "trustworthy to customers and is harder to find on Google.",
@@ -242,12 +260,13 @@ def _issue_points(lead: dict) -> list[tuple[str, str]]:
         out.append(("I couldn't find an online booking button. Most customers now "
                     "expect to book straight from their phone.",
                     "Add a “Book now” button at the top of the homepage that opens "
-                    "Wix Bookings or your booking tool."))
+                    + ("your booking tool." if wp else "Wix Bookings or your booking tool.")))
     if "No meta description" in issues:
         out.append(("There's no Google description, so Google picks random text from "
                     "the page for your listing.",
                     "Add a 150-character description with your service, city and a "
-                    "reason to call. In Wix: Pages > SEO basics."))
+                    "reason to call. " + ("In WordPress, an SEO plugin like Yoast does this." if wp
+                                          else "In Wix: Pages > SEO basics.")))
     m = re.search(r"Thin homepage \((\d+) words\)", issues)
     if m:
         out.append(("The homepage has very little text, so it's hard for Google (and "
@@ -257,7 +276,7 @@ def _issue_points(lead: dict) -> list[tuple[str, str]]:
     if "No H1 heading" in issues:
         out.append(("The homepage has no main heading, which Google uses to understand "
                     "the page.",
-                    "Set your main homepage headline as Heading 1 in the Wix editor."))
+                    "Set your main homepage headline as Heading 1 in the " + ("page editor." if wp else "Wix editor.")))
     if not out:
         out.append(("The site works, but there's room to make it faster and clearer on "
                     "phones, which is where most of your visitors are.",
@@ -362,6 +381,7 @@ def make_draft(db: W.DB, cfg, lead: dict, step: int = 1, to_addr: str | None = N
         subject = _fill(SUBJECT, lead, s)
     elif step in (2, 3, 4):
         subject = _fill("Re: " + SUBJECT, lead, s)
+    subject, body = W.for_platform(subject, lead), W.for_platform(body, lead)
     body = body.rstrip() + _fill(FOOTER, lead, s)
     with db.lock:
         cur = db.conn.execute(
@@ -561,7 +581,7 @@ def resubject_waiting(db: W.DB, cfg) -> int:
         lead = recs.get(dom)
         if not lead:
             continue
-        subj = _fill(("Re: " if step in (2, 3, 4) else "") + SUBJECT, lead, st)
+        subj = W.for_platform(_fill(("Re: " if step in (2, 3, 4) else "") + SUBJECT, lead, st), lead)
         db.x("UPDATE messages SET subject=? WHERE id=?", (subj, mid))
         n += 1
     return n

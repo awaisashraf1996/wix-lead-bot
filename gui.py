@@ -731,6 +731,8 @@ class App:
         self.show_login()
 
     def open_main(self):
+        W.PLATFORMS.clear()
+        W.PLATFORMS.update(self.cfg.get("platforms") or ["wix"])
         if self.main_frame:
             self.main_frame.pack(fill="both", expand=True)
             self.refresh_page()
@@ -1976,6 +1978,7 @@ class DashboardPage(Page):
         row = tk.Frame(self.body, bg=BG)
         row.pack(fill="x", pady=(12, 0))
         self.stats = {}
+        self.stat_labels = {}
         for i, (key, label, col, glyph) in enumerate(self.STATS):
             if col == NAVY and THEME == "dark":
                 col = "#5B7088"
@@ -1989,7 +1992,8 @@ class DashboardPage(Page):
             draw_icon(ic, key, col)
             v = tk.Label(line, text="0", bg=CARD, fg=col, font=F(19, "bold"))
             v.pack(side="left", anchor="w")
-            tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=F(9)).pack(anchor="w")
+            self.stat_labels[key] = tk.Label(c.inner, text=label, bg=CARD, fg=MUTED, font=F(9))
+            self.stat_labels[key].pack(anchor="w")
             self.stats[key] = v
 
         # --- map | tabs (best leads, replies, results) | to do
@@ -2115,6 +2119,9 @@ class DashboardPage(Page):
                 "won": c["won"]}
         for k, v in vals.items():
             self.stats[k].config(text=f"{v:,}")
+        nwp = sum(1 for r in recs if r.get("platform") == "wordpress")
+        if hasattr(self, "stat_labels") and "wix" in self.stat_labels:
+            self.stat_labels["wix"].config(text=f"Wix {len(recs) - nwp:,} · WordPress {nwp:,}" if nwp else "Wix websites")
         s = O.settings(self.app.cfg)
         hour = dt.datetime.now().hour
         part = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
@@ -2271,7 +2278,15 @@ class FindPage(Page):
         self.src_ov = tk.BooleanVar(value=True)
         self.full = tk.BooleanVar(value=False)
         self.again = tk.BooleanVar(value=False)
-        ttk.Checkbutton(c3.inner, text="OpenStreetMap (fast)", variable=self.src_osm).pack(anchor="w", pady=(8, 2))
+        tk.Label(c3.inner, text="Find websites built on", bg=CARD, fg=MUTED, font=F(9)).pack(anchor="w", pady=(8, 0))
+        plat = tk.Frame(c3.inner, bg=CARD)
+        plat.pack(anchor="w")
+        ttk.Checkbutton(plat, text="Wix", variable=tk.BooleanVar(value=True), state="disabled").pack(side="left")
+        self.wp = tk.BooleanVar(value="wordpress" in (self.app.cfg.get("platforms") or []))
+        ttk.Checkbutton(plat, text="WordPress (slower)", variable=self.wp, command=self.set_platforms).pack(
+            side="left", padx=(12, 0))
+        ttk.Separator(c3.inner).pack(fill="x", pady=8)
+        ttk.Checkbutton(c3.inner, text="OpenStreetMap (fast)", variable=self.src_osm).pack(anchor="w", pady=(0, 2))
         ttk.Checkbutton(c3.inner, text="Overture Maps (deep: many more\nbusinesses, slower)",
                         variable=self.src_ov).pack(anchor="w", pady=2)
         ttk.Separator(c3.inner).pack(fill="x", pady=8)
@@ -2288,6 +2303,8 @@ class FindPage(Page):
                    command=self.start).pack(fill="x", pady=(16, 4))
         Btn(c3.inner, text="Check my own list of websites…",
                    command=self.start_urls).pack(fill="x", pady=2)
+        Btn(c3.inner, text="🔎  Find WordPress sites in businesses already found",
+            command=self.start_wp_recheck).pack(fill="x", pady=2)
         ttk.Separator(c3.inner).pack(fill="x", pady=10)
         ttk.Label(c3.inner, text="Deep hunt: free wixsite.com sites", style="CardTitle.TLabel").pack(anchor="w")
         ttk.Label(c3.inner, text="Finds sites still on a free Wix address\n(your hottest leads). "
@@ -2453,6 +2470,29 @@ class FindPage(Page):
         self.app.run_job("Checking your list", lambda: W.run_job(
             x[0][:1], ["custom"], self.app.cats, urls_file=path, workers=self.workers.get(),
             db_path=DB_PATH, out_dir=OUT_DIR, full=self.full.get(), label="my_list"))
+
+    def set_platforms(self):
+        plats = ["wix", "wordpress"] if self.wp.get() else ["wix"]
+        self.app.cfg.set("platforms", plats)
+        self.app.cfg.save()
+        W.PLATFORMS.clear()
+        W.PLATFORMS.update(plats)
+        self.app.toast("WordPress sites will be found too. Searches open every website, so they take longer."
+                       if self.wp.get() else "Back to Wix only.")
+
+    def start_wp_recheck(self):
+        n = self.db.q("SELECT COUNT(DISTINCT s.domain) FROM sites s JOIN businesses b ON b.domain=s.domain "
+                      "WHERE COALESCE(s.is_wix,0)=0 AND s.status IN ('ok','dns_not_wix') "
+                      "AND (b.region LIKE 'US-%' OR b.region LIKE 'CA-%')")[0][0]
+        if not messagebox.askyesno("Find WordPress sites", f"Open {n:,} websites you found before that aren't on Wix, "
+                                   "and keep the ones built on WordPress?\n\nThis takes a while (roughly an hour per "
+                                   "5,000 sites). You can Pause or Stop at any time and carry on later."):
+            return
+        if not self.wp.get():
+            self.wp.set(True)
+            self.set_platforms()
+        self.app.run_job("Finding WordPress sites", lambda: W.run_wordpress_recheck(
+            workers=self.workers.get(), db_path=DB_PATH))
 
     def start_hunt(self):
         self.app.run_job("wixsite.com hunt", lambda: W.run_wixsite_hunt(
@@ -2629,7 +2669,8 @@ class LeadsPage(Page):
                 self.cat_cb = cb
         self.femail = tk.StringVar(value="Any contact")
         cbe = ttk.Combobox(bar, textvariable=self.femail, state="readonly", width=17,
-                           values=["Any contact", "Has email", "No email (call list)", "Runs ads ($)"])
+                           values=["Any contact", "Has email", "No email (call list)", "Runs ads ($)",
+                                   "Wix sites only", "WordPress sites only"])
         cbe.pack(side="left", padx=8)
         cbe.bind("<<ComboboxSelected>>", lambda ev: self.fill())
         Btn(bar, text="Export CSV", command=self.export).pack(side="right")
@@ -2738,6 +2779,10 @@ class LeadsPage(Page):
             if self.femail.get() == "Has email" and not r["emails"]:
                 continue
             if self.femail.get().startswith("No email") and r["emails"]:
+                continue
+            if self.femail.get() == "Wix sites only" and r.get("platform") == "wordpress":
+                continue
+            if self.femail.get() == "WordPress sites only" and r.get("platform") != "wordpress":
                 continue
             if self.femail.get().startswith("Runs ads") and not marketing_text(r.get("marketing")).startswith("$"):
                 continue
@@ -2961,6 +3006,8 @@ class Profile:
         badge(br, W.LEVELS[lvl][0].upper() + " LEAD", col).pack(side="left", padx=(0, 6))
         st = (O.get_outreach(self.db, lead["domain"]) or {}).get("status", "new")
         badge(br, O.STATUS_LABELS[st], STATUS_COLOR.get(st, MUTED)).pack(side="left", padx=(0, 6))
+        badge(br, "WORDPRESS" if lead.get("platform") == "wordpress" else "WIX", "#21759B"
+              if lead.get("platform") == "wordpress" else NAVY).pack(side="left", padx=(0, 6))
         if lead.get("free_domain"):
             badge(br, "FREE WIX ADDRESS", NAVY).pack(side="left", padx=(0, 6))
         if lead.get("no_solicit"):

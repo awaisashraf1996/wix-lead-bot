@@ -272,7 +272,22 @@ Plain spoken English. No jargon. Do not invent facts."""
     return data
 
 
+def _adapt(x, lead):
+    if isinstance(x, str):
+        return W.for_platform(x, lead)
+    if isinstance(x, list):
+        return [_adapt(i, lead) for i in x]
+    if isinstance(x, dict):
+        return {k: _adapt(v, lead) for k, v in x.items()}
+    return x
+
+
 def get_script(db: W.DB, cfg, lead: dict, refresh: bool = False, use_ai: bool = True) -> tuple[dict, str]:
+    data, src = _get_script(db, cfg, lead, refresh, use_ai)
+    return _adapt(data, lead), src
+
+
+def _get_script(db: W.DB, cfg, lead: dict, refresh: bool = False, use_ai: bool = True) -> tuple[dict, str]:
     """(script, 'ai'|'template'). Saved, so each lead's script is written once."""
     import ai
     init(db)

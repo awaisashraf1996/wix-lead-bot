@@ -413,7 +413,7 @@ def won_project(db: W.DB, cfg, domain: str) -> str:
     kind = (cat.get("label") or "business").lower()
     title = (lead.get("name") or domain).strip()
     j = _call(cfg, "POST", "/project", {
-        "title": title, "platform": "Wix",
+        "title": title, "platform": W.platform_name(lead),
         "about": f"A {kind} website designed and built by NA Developers.",
         "url": lead.get("final_url") or lead.get("website") or "",
         "note": "Draft added by Wix Lead Bot when the deal was marked Won. Add photos and the live link.",

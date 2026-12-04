@@ -182,6 +182,10 @@ def _lead_facts(lead: dict, audit_data: dict | None) -> str:
     return "\n".join([
         f"Business name: {C.clean_name(lead)}",
         f"Type of business: {cat}",
+        ("Their website is built on WordPress (NOT Wix): never mention Wix to them; say we build and look after "
+         "WordPress websites. Good WordPress points: out-of-date WordPress or plugins (security), slow pages, "
+         "no padlock, hard to update yourself."
+         if lead.get("platform") == "wordpress" else "Their website is built on Wix."),
         f"Location: {', '.join(x for x in (lead.get('city'), lead.get('region_name')) if x) or 'USA/Canada'}",
         f"Website: {lead.get('final_url') or lead.get('website')}",
         "Website built with: Wix",

@@ -67,7 +67,7 @@ if getattr(sys, "frozen", False):          # running as WixLeadBot.exe
 else:
     HERE = os.path.dirname(os.path.abspath(__file__))
     BUNDLED = HERE
-VERSION = "1.22.0"
+VERSION = "1.23.0"
 # GitHub "owner/repo" whose Releases hold new versions of WixLeadBot.exe
 UPDATE_REPO = "awaisashraf1996/wix-lead-bot"
 
@@ -268,13 +268,17 @@ EXTRA_COLUMNS = {
     "businesses": {"domain": "TEXT", "email": "TEXT", "extra": "TEXT"},
     "sites": {"site_name": "TEXT", "meta_desc": "TEXT", "og_image": "TEXT",
               "address": "TEXT", "geo_region": "TEXT", "has_booking": "INTEGER",
-              "no_solicit": "INTEGER", "marketing": "TEXT"},
+              "no_solicit": "INTEGER", "marketing": "TEXT", "platform": "TEXT"},
 }
 SITE_COLS = ["domain", "final_url", "status", "is_wix", "wix_signals", "emails",
              "email_sources", "phones", "socials", "title", "has_meta_desc",
              "has_h1", "word_count", "copyright_year", "free_domain", "score",
              "issues", "checked_at", "site_name", "meta_desc", "og_image",
-             "address", "geo_region", "has_booking", "no_solicit", "marketing"]
+             "address", "geo_region", "has_booking", "no_solicit", "marketing", "platform"]
+
+# Which website builders count as leads. The app sets this from Settings; "wix" is always on.
+PLATFORMS = {"wix"}
+PLATFORM_NAMES = {"wix": "Wix", "wordpress": "WordPress"}
 
 # Marketing the business already pays for. A business that runs ads has a budget,
 # and every ad click lands on the weak website we want to fix.
@@ -326,6 +330,8 @@ class DB:
             for col, typ in cols.items():
                 if col not in have:
                     self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        # v1.23: leads can be Wix or WordPress; everything found before is Wix
+        self.conn.execute("UPDATE sites SET platform='wix' WHERE is_wix=1 AND platform IS NULL")
         rows = self.conn.execute(
             "SELECT key, website FROM businesses WHERE domain IS NULL").fetchall()
         for key, website in rows:
@@ -387,6 +393,8 @@ class DB:
         if not row or (row[0][0] or "").startswith("error") or row[0][0] == "dns_failed":
             return False
         if full and row[0][0] == "dns_not_wix":   # only skipped by DNS before
+            return False
+        if "wordpress" in PLATFORMS and row[0][0] == "dns_not_wix":   # never opened: may be WordPress
             return False
         return True
 
@@ -695,6 +703,80 @@ def detect_wix(html: str, headers) -> list[str]:
     return signals
 
 
+WP_VERSION_RE = re.compile(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']WordPress\s*([\d.]+)', re.I)
+WP_LATEST = (6, 7)       # anything well behind this is "hasn't been updated"
+
+
+WP_SWAPS = [
+    ("Regarding Your Website on Wix", "Regarding Your Website on WordPress"),
+    ("We only work on Wix sites.", "We work on WordPress and Wix websites."),
+    ("Are you from Wix?", "Are you from WordPress or our web host?"),
+    (", an independent agency and a Wix Legend Partner", ", an independent web design agency"),
+    (", a Wix Legend Partner, and we have built", ", a web design agency, and we have built"),
+    (", a Wix Legend Partner web design studio", ", a web design studio that builds and looks after WordPress websites"),
+    (", a Wix Legend Partner", ", a web design agency that looks after WordPress websites"),
+    ("(Wix Legend Partner web design studio)", "(web design studio that looks after WordPress websites)"),
+    ("Wix Legend Partner, about 2,000 websites", "about 2,000 websites built (Wix, WordPress and Shopify)"),
+    ("a Wix Legend Partner", "a web design agency that looks after WordPress websites"),
+]
+
+
+def for_platform(text: str, lead: dict | None) -> str:
+    """Wording written for Wix leads, adjusted for a WordPress lead. The signature's
+    'Wix Legend Partner' stays: it's a true credential either way."""
+    if not text or not lead or lead.get("platform") != "wordpress":
+        return text
+    for a, b in WP_SWAPS:
+        text = text.replace(a, b)
+    return text
+
+
+def platform_name(lead: dict | None) -> str:
+    return PLATFORM_NAMES.get((lead or {}).get("platform") or "wix", "Wix")
+
+
+def detect_wordpress(html: str, headers) -> list[str]:
+    """WordPress leaves its fingerprints in every page: wp-content files, wp-json links, the generator tag."""
+    signals = []
+    low = html[:400000]
+    if "/wp-content/" in low:
+        signals.append("wp_content")
+    if "/wp-includes/" in low:
+        signals.append("wp_includes")
+    if "wp-json" in low or "wp-json" in (headers or {}).get("Link", ""):
+        signals.append("wp_json")
+    if WP_VERSION_RE.search(low) or re.search(r'content=["\']WordPress', low, re.I):
+        signals.append("wp_generator")
+    lower_headers = {k.lower(): v for k, v in (headers or {}).items()}
+    if "wpe" in lower_headers.get("x-powered-by", "").lower() or "x-wp-total" in lower_headers:
+        signals.append("wp_header")
+    # one stray wp-content link (an embedded image) isn't enough
+    return signals if (len(signals) >= 2 or "wp_generator" in signals) else []
+
+
+def wordpress_issues(html: str, final_url: str) -> list[str]:
+    """Plain-language WordPress problems a business owner understands."""
+    out = []
+    m = WP_VERSION_RE.search(html[:400000])
+    if m:
+        try:
+            v = tuple(int(x) for x in m.group(1).split(".")[:2])
+            if v < (WP_LATEST[0], WP_LATEST[1] - 2):
+                out.append(f"WordPress hasn't been updated in a long time (version {m.group(1)}), "
+                           "which leaves the site open to hackers")
+        except ValueError:
+            pass
+    vers = re.findall(r"jquery(?:\.min)?\.js\?ver=([\d.]+)", html[:400000])
+    if vers and vers[0].startswith(("1.", "2.")):
+        out.append("The site runs very old code that slows it down and can break on new phones")
+    plugins = set(re.findall(r"/wp-content/plugins/([\w-]+)/", html[:400000]))
+    if len(plugins) >= 25:
+        out.append(f"About {len(plugins)} plugins load on the homepage, which makes it slow")
+    if final_url.startswith("http://"):
+        out.append("No secure padlock (https), so browsers warn visitors the site is not secure")
+    return out
+
+
 def clean_email(e: str) -> str | None:
     e = e.strip().strip(".").lower()
     e = re.sub(r"^(?:u003e|%20|20)", "", e)
@@ -978,12 +1060,17 @@ def check_site(website: str, fetcher: PoliteFetcher) -> dict:
     html = resp.text or ""
     final_url = resp.url
     signals = detect_wix(html, resp.headers)
+    platform = "wix"
+    if not signals and "wordpress" in PLATFORMS:
+        signals = detect_wordpress(html, resp.headers)
+        platform = "wordpress"
     result.update({"final_url": final_url, "status": "ok", "wix_signals": ",".join(signals)})
     if not signals:
         result["is_wix"] = 0
         return result
 
-    result["is_wix"] = 1
+    result["is_wix"] = 1          # "is a lead" (Wix or WordPress); see platform
+    result["platform"] = platform
     emails = extract_emails(html)
     sources = {e: final_url for e in emails}
     phones = extract_phones(html)
@@ -1019,6 +1106,10 @@ def check_site(website: str, fetcher: PoliteFetcher) -> dict:
             if p not in phones:
                 phones.insert(0, p)
     score, issues, meta = score_site(html, final_url, emails)
+    if platform == "wordpress":
+        wp = wordpress_issues(html, final_url)
+        issues = wp + [i for i in issues if "wix" not in i.lower()]
+        score += 6 * len(wp)
     marketing = detect_marketing(html)
     if any(m in ADS_LABELS for m in marketing):
         score += 8      # paying for ads = has budget, and the ads land on this website
@@ -1094,7 +1185,7 @@ def run_checks(businesses: list[dict], db: DB, workers: int, recheck: bool,
         wait_if_paused()
         if STOP.is_set():
             return None
-        if not full:
+        if not full and "wordpress" not in PLATFORMS:   # the DNS shortcut only knows Wix
             d = domain_of(website)
             if any(x in d for x in (".wixsite.com", "wixstudio.io", "wixstudio.com")):
                 return check_site(website, fetcher)
@@ -1125,7 +1216,7 @@ def run_checks(businesses: list[dict], db: DB, workers: int, recheck: bool,
                 skipped += 1
             if r.get("is_wix"):
                 wix += 1
-                log(f"  WIX  [{r.get('score', 0):>3}] {b['name'] or r['domain']}  "
+                log(f"  {'WP ' if r.get('platform') == 'wordpress' else 'WIX'}  [{r.get('score', 0):>3}] {b['name'] or r['domain']}  "
                     f"{r.get('emails') or '-'}")
             progress(phase="check", done=done, total=len(todo), label=step_label, wix=wix)
             if STOP.is_set():
@@ -1385,6 +1476,23 @@ def hunt_status(db: "DB") -> dict:
               (WIXSITE_SOURCE,))[0][0]
     return {"crawl": coll, "page": page, "found": found, "checked": checked, "na": na,
             "finished": db.get_kv("cc_finished") == "1"}
+
+
+def run_wordpress_recheck(*, workers: int = DEFAULT_WORKERS, db_path: str | None = None) -> int:
+    """Open every business website found before that wasn't Wix, and keep the WordPress ones."""
+    STOP.clear()
+    PLATFORMS.add("wordpress")
+    db = DB(db_path or os.path.join(HERE, "wixbot.sqlite"))
+    rows = db.q("""SELECT b.key, b.region, b.category, b.name, b.website FROM businesses b
+                   JOIN sites s ON s.domain = b.domain
+                   WHERE COALESCE(s.is_wix,0)=0 AND s.status IN ('ok','dns_not_wix')
+                     AND (b.region LIKE 'US-%' OR b.region LIKE 'CA-%') AND b.website != ''
+                   GROUP BY b.domain""")
+    biz = [dict(zip(("key", "region", "category", "name", "website"), r)) for r in rows]
+    log(f"\n===== WordPress check: {len(biz)} websites found before =====")
+    _checked, found = run_checks(biz, db, workers, recheck=True, full=True, step_label="WordPress check")
+    log(f"WordPress check done: {found} WordPress leads found")
+    return found
 
 
 def run_wixsite_hunt(pages: int = 3, *, workers: int = DEFAULT_WORKERS,

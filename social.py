@@ -80,6 +80,10 @@ def sender_fields(cfg) -> list[tuple[str, str]]:
 
 
 def message(db, cfg, lead: dict, network: str) -> str:
+    return W.for_platform(_message(db, cfg, lead, network), lead)
+
+
+def _message(db, cfg, lead: dict, network: str) -> str:
     import calls as C
     import outreach as O
     import website as WS
