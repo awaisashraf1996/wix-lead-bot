@@ -1199,7 +1199,7 @@ def test_connection(cfg, send_to_self: bool = True) -> str:
     try:
         if send_to_self:
             s = settings(cfg)
-            m = build_message(cfg, {"to_addr": s["email"], "subject": "Wix Lead Bot test email",
+            m = build_message(cfg, {"to_addr": s["email"], "subject": "Lead Bot test email",
                                     "step": 2, "domain": "test",
                                     "body": "Hi Awais,\n\nYour email settings work. This is how your branded "
                                             "follow-ups look.\n\n• Example point one\n• Example point two\n\n"

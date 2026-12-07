@@ -416,7 +416,7 @@ def won_project(db: W.DB, cfg, domain: str) -> str:
         "title": title, "platform": W.platform_name(lead),
         "about": f"A {kind} website designed and built by NA Developers.",
         "url": lead.get("final_url") or lead.get("website") or "",
-        "note": "Draft added by Wix Lead Bot when the deal was marked Won. Add photos and the live link.",
+        "note": "Draft added by Lead Bot when the deal was marked Won. Add photos and the live link.",
     })
     W.log(f"  Draft project for {title} added on your website.")
     return j.get("edit", "")

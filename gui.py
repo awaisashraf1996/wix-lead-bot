@@ -594,7 +594,7 @@ class App:
         self.images = {}
         self.yp_proc = None
         self.session_captured = []
-        root.title(f"NA Developers · Wix Lead Bot {W.VERSION}")
+        root.title(f"Lead Bot by NA Developers  ·  v{W.VERSION}")
         apply_theme(self.cfg.get("theme", "light"))
         root.configure(bg=BG)
         root.geometry("1340x860")
@@ -658,7 +658,7 @@ class App:
                   style="CardTitle.TLabel", font=F(15, "bold")).pack()
         ttk.Label(b, text=("This password locks the app and encrypts your saved email "
                            "password.\nThere's no way to recover it, so keep it safe."
-                           if first else "Enter your password to unlock Wix Lead Bot."),
+                           if first else "Enter your password to unlock Lead Bot."),
                   style="Muted.TLabel", justify="center").pack(pady=(4, 16))
         pw1, pw2 = tk.StringVar(), tk.StringVar()
         ttk.Label(b, text="Password", style="Card.TLabel").pack(anchor="w")
@@ -1510,7 +1510,7 @@ class App:
         side.pack_propagate(False)
         if self.images.get("logo_sidebar"):
             tk.Label(side, image=self.images["logo_sidebar"], bg=CARD).pack(pady=(22, 4), padx=12)
-        tk.Label(side, text="WIX LEAD BOT", bg=CARD, fg=MUTED, font=F(8, "bold")).pack(pady=(0, 18))
+        tk.Label(side, text="LEAD BOT", bg=CARD, fg=MUTED, font=F(8, "bold")).pack(pady=(0, 18))
         self.nav = {}
         items = [("dashboard", "⌂", "Dashboard"), ("today", "✓", "Today"), ("find", "⌕", "Find leads"),
                  ("yp", "☰", "Yellow Pages"), ("leads", "★", "Leads"),
@@ -5198,7 +5198,7 @@ class SettingsPage(Page):
         f.pack(anchor="nw", padx=24, pady=20)
         tk.Label(f, text="Connect your WordPress site. Needs the free 'NA Lead Bot Bridge' plugin (Plugins > Add New "
                  "> Upload Plugin) and an Application Password: in WordPress go to Users > Profile > "
-                 "Application Passwords, type 'Wix Lead Bot', click Add, and paste the password here.",
+                 "Application Passwords, type 'Lead Bot', click Add, and paste the password here.",
                  bg=CARD, fg=MUTED, font=F(9), wraplength=640, justify="left").grid(
             row=0, column=0, columnspan=3, sticky="w", pady=(0, 14))
         self.ws_url, self.ws_user, self.ws_pw = tk.StringVar(), tk.StringVar(), tk.StringVar()
@@ -5825,7 +5825,7 @@ def main():
     except OSError:
         r = tk.Tk()
         r.withdraw()
-        messagebox.showinfo("Wix Lead Bot", "Wix Lead Bot is already open. Use the window that's already "
+        messagebox.showinfo("Lead Bot", "Lead Bot is already open. Use the window that's already "
                             "running (check the taskbar).")
         r.destroy()
         sys.exit(0)
