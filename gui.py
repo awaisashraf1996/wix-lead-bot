@@ -811,44 +811,52 @@ class App:
             out["_send_anytime_v1"] = True
             self.cfg.set("outreach", out)
             self.cfg.save()
-        if not self.db.get_kv("netfail_fix_v1", ""):
-            try:
-                r = O.fix_network_failures(self.db)
-                if r["to_draft"] or r["duplicates"]:
-                    self.toast(f"{r['to_draft']} emails that failed because the internet dropped are back in "
-                               f"'Waiting for approval'" + (f"; {r['duplicates']} duplicates removed" if r["duplicates"] else ""))
-            except Exception:
-                pass
-            self.db.set_kv("netfail_fix_v1", "1")
-        if not self.db.get_kv("campaigns_v1", ""):
-            # emails written before campaigns existed: keep them visible as one campaign
-            rows = self.db.q("SELECT id FROM messages WHERE campaign_id IS NULL")
-            if rows:
-                cid = O.new_campaign(self.db, "Earlier emails")
-                O.tag_campaign(self.db, cid, [r[0] for r in rows])
-            self.db.set_kv("campaigns_v1", "1")
-        if not self.db.get_kv("subject_v3", ""):
-            try:
-                O.resubject_waiting(self.db, self.cfg)
-            except Exception:
-                pass
-            self.db.set_kv("subject_v3", "1")
-        if not self.db.get_kv("campaigns_merge_v1", ""):
-            try:
-                O.merge_todays_campaigns(self.db)
-            except Exception:
-                pass
-            self.db.set_kv("campaigns_merge_v1", "1")
         O.ON_WON = self._won_to_site
         self.root.after(4000, self.website_tick)
         self.root.after(90 * 1000, self.autopilot_tick)
         self.root.after(3000, self.badge_tick)
         self.root.after(2 * 60 * 1000, self.leftovers_tick)
         self.root.after(30 * 1000, self.marketing_tick)
+        # One-time clean-ups and writing any due follow-ups can be slow (follow-ups may call Gemini),
+        # so they run in the background. On the main thread they would freeze the window ("Not responding").
+        threading.Thread(target=self._startup_data, daemon=True).start()
+
+    def _startup_data(self):
+        db, q = self.db, self.q
+        if not db.get_kv("netfail_fix_v1", ""):
+            try:
+                r = O.fix_network_failures(db)
+                if r["to_draft"] or r["duplicates"]:
+                    q.put(("toast", f"{r['to_draft']} emails that failed because the internet dropped are back in "
+                           f"'Waiting for approval'" + (f"; {r['duplicates']} duplicates removed" if r["duplicates"] else "")))
+            except Exception:
+                pass
+            db.set_kv("netfail_fix_v1", "1")
+        if not db.get_kv("campaigns_v1", ""):
+            try:        # emails written before campaigns existed: keep them visible as one campaign
+                rows = db.q("SELECT id FROM messages WHERE campaign_id IS NULL")
+                if rows:
+                    cid = O.new_campaign(db, "Earlier emails")
+                    O.tag_campaign(db, cid, [r[0] for r in rows])
+            except Exception:
+                pass
+            db.set_kv("campaigns_v1", "1")
+        if not db.get_kv("subject_v3", ""):
+            try:
+                O.resubject_waiting(db, self.cfg)
+            except Exception:
+                pass
+            db.set_kv("subject_v3", "1")
+        if not db.get_kv("campaigns_merge_v1", ""):
+            try:
+                O.merge_todays_campaigns(db)
+            except Exception:
+                pass
+            db.set_kv("campaigns_merge_v1", "1")
         try:
-            n = O.create_due_followups(self.db, self.cfg)
+            n = O.create_due_followups(db, self.cfg)
             if n:
-                self.toast(f"{n} follow-up email{'s' if n > 1 else ''} ready for your approval")
+                q.put(("toast", f"{n} follow-up email{'s' if n > 1 else ''} ready for your approval"))
         except Exception:
             pass
 
