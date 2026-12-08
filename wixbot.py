@@ -67,7 +67,7 @@ if getattr(sys, "frozen", False):          # running as WixLeadBot.exe
 else:
     HERE = os.path.dirname(os.path.abspath(__file__))
     BUNDLED = HERE
-VERSION = "1.24.1"
+VERSION = "1.24.2"
 # GitHub "owner/repo" whose Releases hold new versions of WixLeadBot.exe
 UPDATE_REPO = "awaisashraf1996/wix-lead-bot"
 
@@ -229,10 +229,33 @@ HREF_RE = re.compile(r'href="([^"#]+)"', re.I)
 _print_lock = threading.Lock()
 
 
+LOG_FILE = os.path.join(HERE, "app.log")
+
+
+def file_log(msg: str) -> None:
+    """Always-on log on disk (next to the app), so a freeze or crash leaves a trace we can read."""
+    try:
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 2_000_000:
+            with open(LOG_FILE, "rb") as f:          # keep the most recent ~800 KB
+                f.seek(-800_000, 2)
+                tail = f.read()
+            with open(LOG_FILE, "wb") as f:
+                f.write(b"...(older lines trimmed)...\n" + tail)
+    except OSError:
+        pass
+    try:
+        with _print_lock:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg) + "\n")
+    except Exception:
+        pass
+
+
 def log(msg: str) -> None:
     if LOG_HOOK:
         LOG_HOOK(msg)
         return
+    file_log(msg)
     with _print_lock:
         print(msg, flush=True)
 

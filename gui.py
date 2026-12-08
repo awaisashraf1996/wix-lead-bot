@@ -752,12 +752,15 @@ class App:
                 shutil.copytree(src, os.path.join(W.HERE, "chrome-helper"), dirs_exist_ok=True)
         except Exception:
             pass
-        W.LOG_HOOK = lambda m: self.q.put(("log", m))
+        W.LOG_HOOK = lambda m: (W.file_log(m), self.q.put(("log", m)))
         W.PROGRESS_HOOK = lambda d: self.q.put(("prog", d))
+        W.file_log(f"===== Lead Bot v{W.VERSION} starting =====")
         self.inbox = W.start_inbox(DB_PATH, lambda new, total, items:
                                    self.q.put(("captured", new, total, items)))
         self.build_main()
+        W.file_log("main window built")
         self.root.after(150, self.poll)
+        self.start_watchdog()
         self.root.after(1500, self.startup_tasks)
 
     def check_updates(self, manual=False):
@@ -803,7 +806,37 @@ class App:
             self.inbox.shutdown()
         self.root.destroy()
 
+    def start_watchdog(self):
+        """If the window ever stops responding, write what every thread is doing to app.log,
+        so we can see exactly what blocked it instead of guessing."""
+        import faulthandler
+        self._beat = time.time()
+        self._hang_logged = False
+
+        def beat():
+            self._beat = time.time()
+            if self._hang_logged:
+                self._hang_logged = False
+                W.file_log("UI responsive again.")
+            self.root.after(1000, beat)
+
+        def watch():
+            while True:
+                time.sleep(2)
+                gap = time.time() - getattr(self, "_beat", time.time())
+                if gap > 5 and not self._hang_logged:
+                    self._hang_logged = True
+                    W.file_log(f"===== WINDOW NOT RESPONDING for ~{gap:.0f}s — what each thread is doing: =====")
+                    try:
+                        with W._print_lock, open(W.LOG_FILE, "a", encoding="utf-8") as f:
+                            faulthandler.dump_traceback(file=f, all_threads=True)
+                    except Exception:
+                        pass
+        self.root.after(1000, beat)
+        threading.Thread(target=watch, daemon=True).start()
+
     def startup_tasks(self):
+        W.file_log("startup_tasks begin")
         self.check_updates()
         out = dict(self.cfg.get("outreach", {}) or {})
         if not out.get("_send_anytime_v1"):          # you asked to email at any time
@@ -854,11 +887,15 @@ class App:
                 pass
             db.set_kv("campaigns_merge_v1", "1")
         try:
+            t0 = time.time()
+            W.file_log("building due follow-ups…")
             n = O.create_due_followups(db, self.cfg)
+            W.file_log(f"due follow-ups done: {n} written in {time.time() - t0:.0f}s")
             if n:
                 q.put(("toast", f"{n} follow-up email{'s' if n > 1 else ''} ready for your approval"))
-        except Exception:
-            pass
+        except Exception as e:
+            W.file_log(f"due follow-ups failed: {e}")
+        W.file_log("startup data tasks complete")
 
     def contact_dialog(self, domains=None):
         """One click: write, approve and send first emails, to the leads you picked
