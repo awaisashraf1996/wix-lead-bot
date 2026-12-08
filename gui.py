@@ -4751,6 +4751,9 @@ class InboxPage(Page):
         self.h_subj.pack(anchor="w", pady=(2, 6))
         self.h_lead = tk.Frame(rc.inner, bg=CARD)
         self.h_lead.pack(anchor="w", fill="x")
+        self.view_bar = tk.Frame(rc.inner, bg=CARD)
+        self.view_bar.pack(anchor="w", fill="x")
+        self.btn_full = Btn(self.view_bar, text="⧉  Open full email", command=self.open_full)
         self.text = tk.Text(rc.inner, wrap="word", font=F(10), bg=SOFT, fg=TEXT, relief="flat",
                             padx=10, pady=8, height=16)
         self.text.pack(fill="both", expand=True, pady=(8, 8))
@@ -4831,8 +4834,13 @@ class InboxPage(Page):
         def done(full):
             if full and self.cur and self.cur["uid"] == m["uid"]:
                 self.cur["text"] = full["text"]
+                self.cur["html"] = full.get("html") or ""
                 self.text.delete("1.0", "end")
                 self.text.insert("1.0", full["text"] or "(empty)")
+                if self.cur["html"].strip():
+                    self.btn_full.pack(side="left", pady=(0, 2))
+                else:
+                    self.btn_full.pack_forget()
         def worker():
             try:
                 r = go()
@@ -4840,6 +4848,19 @@ class InboxPage(Page):
                 r = {"text": f"Couldn't open this email: {e}"}
             self.app.q.put(("call", lambda: done(r)))
         threading.Thread(target=worker, daemon=True).start()
+
+    def open_full(self):
+        """Open the real, formatted email (logo, badges, styling) in the browser — the complete version."""
+        if not (self.cur and self.cur.get("html")):
+            return
+        import tempfile
+        try:
+            path = os.path.join(tempfile.gettempdir(), "lead_bot_email.html")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self.cur["html"])
+            webbrowser.open("file://" + path.replace("\\", "/"))
+        except Exception as e:
+            self.app.toast(f"Couldn't open it: {e}", RED)
 
     def _lead_bar(self):
         for w in self.h_lead.winfo_children():

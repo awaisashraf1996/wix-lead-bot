@@ -67,7 +67,7 @@ if getattr(sys, "frozen", False):          # running as WixLeadBot.exe
 else:
     HERE = os.path.dirname(os.path.abspath(__file__))
     BUNDLED = HERE
-VERSION = "1.24.2"
+VERSION = "1.25.0"
 # GitHub "owner/repo" whose Releases hold new versions of WixLeadBot.exe
 UPDATE_REPO = "awaisashraf1996/wix-lead-bot"
 
@@ -973,6 +973,36 @@ def visible_text(html: str) -> str:
     text = TAG_RE.sub(" ", text)
     text = re.sub(r"&nbsp;|&#160;", " ", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def html_to_text(html: str) -> str:
+    """Turn an HTML email into clean, readable text that keeps paragraphs and bullets.
+    Images are dropped (no more [Logo] clutter) and links show their words, not the raw URL."""
+    import html as _h
+    s = SCRIPT_STYLE_RE.sub(" ", html)
+    s = re.sub(r"(?is)<head.*?</head>", " ", s)
+    s = re.sub(r"(?is)<img[^>]*>", "", s)                       # drop images (their alt text was the noise)
+    s = re.sub(r"(?is)<a\b[^>]*>(.*?)</a>", r"\1", s)           # link → just its visible words
+    s = re.sub(r"(?i)<br\s*/?>", "\n", s)
+    s = re.sub(r"(?i)<li[^>]*>", "\n• ", s)                # list item → bullet
+    s = re.sub(r"(?i)</(p|div|tr|li|h[1-6]|table|ul|ol|blockquote|section|header|footer)>", "\n", s)
+    s = TAG_RE.sub("", s)
+    s = _h.unescape(s)
+    s = re.sub(r"[ \t ]+", " ", s)
+    s = "\n".join(ln.strip() for ln in s.splitlines())
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
+
+
+def clean_incoming(text: str) -> str:
+    """Strip the junk mail clients add: the Outlook 'external sender' banner and the quoted
+    original below a reply, so the Inbox shows the actual message, not a wall of quoted text."""
+    text = re.sub(r"(?is)you don'?t often get email from.*?learn why this is important\S*", "", text)
+    text = re.sub(r"(?i)<https?://aka\.ms/\S+>", "", text)
+    text = re.split(r"\n\s*On .{5,170}wrote:|\n-{2,}\s*Original Message|\n_{5,}\s*\nFrom:|\nFrom:.*\nSent:",
+                    text, maxsplit=1)[0]
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def find_contact_links(html: str, base_url: str) -> list[str]:

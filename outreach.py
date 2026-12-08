@@ -1484,7 +1484,7 @@ def _message_text(raw: bytes) -> tuple[str, str, str]:
     except Exception:
         subject = msg.get("Subject", "")
     frm = email.utils.parseaddr(msg.get("From", ""))[1].lower()
-    text = ""
+    plain, html = "", ""
     for part in (msg.walk() if msg.is_multipart() else [msg]):
         if part.get_content_type() in ("text/plain", "text/html") and not part.get_filename():
             try:
@@ -1493,11 +1493,12 @@ def _message_text(raw: bytes) -> tuple[str, str, str]:
             except Exception:
                 continue
             if part.get_content_type() == "text/html":
-                t = W.visible_text(t)
-            text = t
-            if part.get_content_type() == "text/plain":
-                break
-    # drop the quoted original email
+                html = t
+            else:
+                plain = t
+    text = W.html_to_text(html) if html else plain
+    text = W.clean_incoming(text)
+    # drop any quoted original the cleaner missed
     text = re.split(r"\n\s*On .{5,120}wrote:|\n-{2,}\s*Original Message|\n>+", text)[0]
     return frm, subject, text.strip()
 
@@ -1645,17 +1646,19 @@ def inbox_read(cfg, uid: str, folder: str = "INBOX") -> dict:
         raw = b"".join(p[1] for p in data if isinstance(p, tuple))
         m = _email.message_from_bytes(raw)
         frm, subject, _ = _message_text(raw)
-        full = ""
+        plain, html = "", ""
         for part in (m.walk() if m.is_multipart() else [m]):
             if part.get_content_type() in ("text/plain", "text/html") and not part.get_filename():
                 try:
                     t = (part.get_payload(decode=True) or b"").decode(part.get_content_charset() or "utf-8", "ignore")
                 except Exception:
                     continue
-                full = W.visible_text(t) if part.get_content_type() == "text/html" else t
-                if part.get_content_type() == "text/plain":
-                    break
-        return {"from": frm, "subject": subject, "text": full.strip(), "refs": _in_reply_to(raw)}
+                if part.get_content_type() == "text/html":
+                    html = t
+                else:
+                    plain = t
+        text = W.clean_incoming(W.html_to_text(html) if html else plain)
+        return {"from": frm, "subject": subject, "text": text, "html": html, "refs": _in_reply_to(raw)}
     finally:
         try:
             im.logout()
