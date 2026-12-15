@@ -587,6 +587,26 @@ def resubject_waiting(db: W.DB, cfg) -> int:
     return n
 
 
+def rewrite_waiting_first_emails(db: W.DB, cfg) -> int:
+    """Rebuild the first emails that are written but not sent yet into the new one-issue style
+    (no bullet list). Only touches the old bulleted ones, so hand-edited drafts are left alone."""
+    s = settings(cfg)
+    recs = {l["domain"]: l for l in db.lead_records()}
+    _, tmpl = templates(cfg)[1]
+    n = 0
+    for mid, dom, body in db.q("SELECT id, domain, body FROM messages WHERE step=1 "
+                               "AND status IN ('draft','approved','failed')"):
+        lead = recs.get(dom)
+        if not lead:
+            continue
+        if "• " not in (body or "") and "a few problems that could be" not in (body or ""):
+            continue                      # already new style, or a custom edit — leave it
+        new_body = W.for_platform(_fill(tmpl, lead, s), lead)
+        db.x("UPDATE messages SET body=? WHERE id=?", (new_body, mid))
+        n += 1
+    return n
+
+
 def merge_todays_campaigns(db: W.DB) -> None:
     """One-time tidy-up: today's several campaigns become one."""
     today = dt.date.today().isoformat()

@@ -885,6 +885,14 @@ class App:
             except Exception:
                 pass
             db.set_kv("warmup_off_v1", "1")
+        if not db.get_kv("rewrite_first_v1", ""):
+            try:
+                n = O.rewrite_waiting_first_emails(db, self.cfg)
+                if n:
+                    q.put(("toast", f"Rewrote {n} waiting first email{'s' if n > 1 else ''} in the new style"))
+            except Exception:
+                pass
+            db.set_kv("rewrite_first_v1", "1")
         if not db.get_kv("subject_v3", ""):
             try:
                 O.resubject_waiting(db, self.cfg)
