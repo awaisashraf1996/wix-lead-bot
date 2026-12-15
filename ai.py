@@ -241,10 +241,12 @@ Write JSON with these keys:
 "objections": 2-3 likely objections with a one-line answer each, as strings,
 "followup_ideas": 3 strings, one fresh design-focused idea for each follow-up email (day 3, 7, 14),
 "subject": always exactly "Regarding Your Website on Wix - <business name>",
-"email": the cold email body. Rules: 60-100 words, plain text. Open with "I was looking at your website and
-noticed..." then the 2 most visible problems as short bullet lines starting with "• ", each saying in plain words
-what a customer experiences (e.g. "• On a phone there's no button to call or book you."). Say you have already
-made a short report for them. One short line of proof (Wix Legend Partner, about 2,000 websites). No prices.
+"email": the cold email body. Rules: 50-90 words, plain text, NO bullet points and NO lists. Open with
+"I was looking at your website and noticed one thing that's probably costing you customers — " then name
+ONLY the single most visible problem in one plain sentence (what a customer experiences, e.g. "on a phone
+there's no button to call or book you"). Do NOT list the other problems — instead say there are a couple of
+other quick wins too and you have put them in a short, free review for them (this creates curiosity so they
+reply). One short line of proof (Wix Legend Partner, about 2,000 websites). No prices.
 End with: "If you are free anytime soon, just call me back on {s.get('phone', '')} or book a meeting directly
 here: {s['calendly']}". Start with "Hi {{greeting}}," and end with:
 Thank you,

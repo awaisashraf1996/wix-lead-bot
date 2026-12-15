@@ -874,6 +874,17 @@ class App:
             except Exception:
                 pass
             db.set_kv("campaigns_v1", "1")
+        if not db.get_kv("warmup_off_v1", ""):
+            try:                                   # the warm-up throttle is off by default now
+                out = dict(self.cfg.get("outreach", {}) or {})
+                out["warmup"] = False
+                if int(out.get("daily_limit", 25) or 25) <= 25:
+                    out["daily_limit"] = 100
+                self.cfg.set("outreach", out)
+                self.cfg.save()
+            except Exception:
+                pass
+            db.set_kv("warmup_off_v1", "1")
         if not db.get_kv("subject_v3", ""):
             try:
                 O.resubject_waiting(db, self.cfg)
@@ -5216,7 +5227,7 @@ class SettingsPage(Page):
                              "3000 · Hostinger Business Premium", "2000 · Google Workspace",
                              "0 · Don't limit"]).grid(row=r, column=1, columnspan=2, sticky="w")
         r += 1
-        self.warm = tk.BooleanVar(value=True)
+        self.warm = tk.BooleanVar(value=False)
         ttk.Checkbutton(f, text="Warm up: start at 25 a day and add 5 each day up to 'Emails per day' "
                         "(drops back to 25 if many emails bounce)", variable=self.warm).grid(
             row=r, column=1, columnspan=2, sticky="w", pady=4)
@@ -5504,7 +5515,7 @@ class SettingsPage(Page):
         self.addr.delete("1.0", "end")
         self.addr.insert("1.0", s["postal_address"])
         self.bh.set(bool(s["business_hours_only"]))
-        self.warm.set(bool(s.get("warmup", True)))
+        self.warm.set(bool(s.get("warmup", False)))
         self.nolimit.set(bool(s.get("no_limit")))
         cap = int(s.get("mailbox_cap") or 0)
         self.capv.set(next((v for v in ("100 · Hostinger free email", "1000 · Hostinger Business Starter",

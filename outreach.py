@@ -61,13 +61,13 @@ DEFAULTS = {
     "website": "www.nadevelopers.com",
     "calendly": "https://calendly.com/na-developers",
     "postal_address": "",
-    "daily_limit": 25,
+    "daily_limit": 100,
     "delay_min": 60, "delay_max": 150,
     "business_hours_only": False,
     "followup_days": [3, 7, 14],
     "job_title": "Founder",
     "autopilot": False,
-    "warmup": True,
+    "warmup": False,
     "email_theme": "light",
     "whatsapp": "+92 315 5444281",
     "phone": "+1 310 565 3789",
@@ -93,12 +93,11 @@ SUBJECT = "Regarding Your Website on Wix - {business}"     # every email; follow
 TEMPLATES = {
     1: (SUBJECT,
         "Hi {greeting},\n\n"
-        "I was looking at your website {site} and noticed it has a few problems that could be "
-        "costing you calls and bookings:\n\n"
-        "{issues_bullets}\n\n"
-        "I have already made a short report for you showing what I would fix. I'm {sender_name} from "
-        "{company}, a Wix Legend Partner, and we have built about 2,000 websites.\n\n"
-        "If you are free anytime soon, just call me back on {phone} or book a meeting directly here: "
+        "I was looking at your website {site} and noticed one thing that's probably costing you "
+        "customers — {one_issue}\n\n"
+        "There are a couple of other quick wins too, so I put them in a short, free review for you.\n\n"
+        "I'm {sender_name} from {company}, a Wix Legend Partner — we have built about 2,000 websites. "
+        "If you'd like me to walk you through it, just call me back on {phone} or book a quick call here: "
         "{calendly}\n\n"
         "Thank you,\n{sender_name}\n{company} · Wix Legend Partner\n{website}"),
     2: ("Re: " + SUBJECT,
@@ -346,6 +345,7 @@ def _fill(text: str, lead: dict, s: dict) -> str:
         "business": name or site, "greeting": f"{name} team" if name else "there",
         "site": site, "city": lead.get("city") or "",
         "issues_bullets": "\n".join(f"• {p}" for p, _ in pts[:3]),
+        "one_issue": (pts[0][0] if pts else "a few small things that are easy to fix and would help you get more enquiries."),
         "quick_win": pts[0][1], "calendly": s["calendly"], "company": s["company"],
         "sender_name": s["sender_name"], "website": s["website"],
         "phone": _say_phone(s.get("phone") or ""),
@@ -876,7 +876,7 @@ def _app_limit(db, s) -> int:
     if s.get("no_limit"):
         return 100000          # your choice: only your mailbox's own limit applies
     target = max(1, int(s["daily_limit"]))
-    if not s.get("warmup", True) or target <= WARMUP_START:
+    if not s.get("warmup", False) or target <= WARMUP_START:
         return target
     today = dt.date.today().isoformat()
     level = int(db.get_kv("warmup_level", "0") or 0) or WARMUP_START
@@ -1301,6 +1301,9 @@ def send_approved(db: W.DB, cfg, only_ids=None) -> int:
     queue = list(reversed(messages(db, "approved")))
     if only_ids:
         queue = [m for m in queue if m["id"] in set(only_ids)]
+    # Send all first emails (and your own custom ones) before any follow-up: finish the
+    # first round, then the 2nd follow-ups, then the 3rd — oldest first within each round.
+    queue.sort(key=lambda m: (0 if (m.get("step") or 1) <= 1 else m["step"], m["id"]))
     limit = daily_limit(db, cfg)
     room = max(0, limit - sent_today(db))
     queue = queue[:room]
