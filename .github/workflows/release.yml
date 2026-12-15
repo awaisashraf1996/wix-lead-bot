@@ -51,6 +51,7 @@ jobs:
           --add-data "assets;assets"
           --add-data "chrome-extension;chrome-extension"
           --collect-data tzdata
+          --exclude-module PIL._avif --exclude-module pillow_avif
           --hidden-import duckdb --collect-binaries duckdb
           --collect-data webview --hidden-import webview.platforms.edgechromium --hidden-import clr
           gui.py
